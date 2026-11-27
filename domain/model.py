@@ -72,8 +72,12 @@ class Period:
 
 _PERIOD_PATTERNS = [
     (re.compile(r"^(?:FY)?((?:19|20)\d{2})(?:年报|年度|年|A)?$"), "fy"),
+    (re.compile(r"^((?:19|20)\d{2})\s*[Hh]([12])$"), "hnum"),
+    (re.compile(r"^((?:19|20)\d{2})\s*年\s*(\d{1,2})\s*[-–—~至到]\s*(\d{1,2})\s*月$"),
+     "cumulative"),
     (re.compile(r"^((?:19|20)\d{2})[-/.年]\s*(\d{1,2})(?:[-/.月]\s*(\d{1,2})日?)?$"), "date"),
     (re.compile(r"^((?:19|20)\d{2})\s*[Qq]([1-4])$"), "quarter"),
+    (re.compile(r"^((?:19|20)\d{2})\s*年?\s*第\s*([1-4])\s*季度$"), "quarter"),
     (re.compile(r"^((?:19|20)\d{2})年?(一|二|三)季报$"), "cnq"),
     (re.compile(r"^((?:19|20)\d{2})年?(?:中报|半年报)$"), "half"),
 ]
@@ -81,8 +85,12 @@ _CN_Q = {"一": 1, "二": 2, "三": 3}
 
 
 def parse_period(raw: str) -> Optional[Period]:
-    """Recognize 2023 / 2023-12-31 / 2023年报 / 2023Q3 / 2023三季报 / FY2023."""
+    """Recognize 2023 / 2023-12-31 / 2023年报 / 2023Q3 / 2023三季报 / FY2023,
+    plus timestamps (2023-12-31 00:00:00), 2023H1/H2 and 2023年1-9月."""
     text = str(raw or "").strip().replace("　", "")
+    if not text:
+        return None
+    text = re.split(r"[\sT]", text, maxsplit=1)[0].strip()
     if not text:
         return None
     for pattern, kind in _PERIOD_PATTERNS:
@@ -92,6 +100,13 @@ def parse_period(raw: str) -> Optional[Period]:
         year = int(match.group(1))
         if kind == "fy":
             return Period(raw=text, year=year, quarter=0)
+        if kind == "hnum":
+            return Period(raw=text, year=year,
+                          quarter=2 if match.group(2) == "1" else 0)
+        if kind == "cumulative":
+            end_month = int(match.group(3))
+            return Period(raw=text, year=year,
+                          quarter=_QUARTER_MONTH.get(end_month, 0))
         if kind == "date":
             month = int(match.group(2))
             if month not in _QUARTER_MONTH:

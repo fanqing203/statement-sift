@@ -11,6 +11,8 @@ const state = {
   flags: null, record: null, flagExplanations: {},
   usage: { calls: 0, prompt: 0, completion: 0 },
   jobTimer: null,
+  pendingJobId: null, // job id from POST /api/ai/flags, claimed even if it is
+                      // already "done" on the first GET /api/jobs (mock mode)
 };
 
 /* ------------------------------------------------------------------ utils */
@@ -57,9 +59,14 @@ async function api(path, body) {
 }
 
 function esc(text) {
-  const div = document.createElement("div");
-  div.textContent = text == null ? "" : String(text);
-  return div.innerHTML;
+  // Quote-escaping matters: esc() also feeds double-quoted attributes such as
+  // title="..." and data-raw="..." (CSV headers are user input).
+  return String(text == null ? "" : text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function fmtNum(value, percent) {
@@ -190,7 +197,16 @@ function adoptDataset(data) {
   state.table = data.table;
   state.fieldLabels = data.field_labels || {};
   state.flagExplanations = {};
+  (data.flag_explanations || []).forEach((row) => {
+    if (row && row.id) state.flagExplanations[row.id] = row.text;
+  });
   state.record = null;
+  // Never let the previous dataset's AI output sit under the new title.
+  $("interpret-preview").hidden = true;
+  $("interpret-preview").textContent = data.ai_summary || "";
+  if (data.ai_summary) $("interpret-preview").hidden = false;
+  $("flags-preview").hidden = true;
+  $("flags-preview").textContent = "";
   const chip = $("dataset-chip");
   chip.textContent = data.name.slice(0, 30) + " · " +
     data.table.periods.map((p) => p.label).join("/");
@@ -203,17 +219,45 @@ function adoptDataset(data) {
   $("record-frame").hidden = true;
   $("record-empty").hidden = false;
   updateAiButtons();
-  refreshAnalysis();
+  syncDatasetUrl();
+  refreshAnalysis(data.dataset_id);
 }
 
-async function refreshAnalysis() {
-  const did = state.datasetId;
-  const [ratios, dupont, trends, flags] = await Promise.all([
-    api("/api/ratios", { dataset_id: did }),
-    api("/api/dupont", { dataset_id: did }),
-    api("/api/trends", { dataset_id: did }),
-    api("/api/flags", { dataset_id: did }),
-  ]);
+function syncDatasetUrl() {
+  const url = new URL(location.href);
+  if (state.datasetId) url.searchParams.set("dataset", state.datasetId);
+  else url.searchParams.delete("dataset");
+  history.replaceState(null, "", url.toString());
+}
+
+let analysisGen = 0;
+async function refreshAnalysis(datasetId) {
+  if (!datasetId) return;
+  const gen = ++analysisGen;
+  // Second belt: an individual response that lands after the user switched
+  // datasets is rejected even if Promise.all has not resolved yet.
+  const request = (path) => api(path, { dataset_id: datasetId }).then((data) => {
+    if (state.datasetId !== datasetId) {
+      throw { code: "stale", message: "Dataset changed mid-request." };
+    }
+    return data;
+  });
+  let ratios, dupont, trends, flags;
+  try {
+    [ratios, dupont, trends, flags] = await Promise.all([
+      request("/api/ratios"),
+      request("/api/dupont"),
+      request("/api/trends"),
+      request("/api/flags"),
+    ]);
+  } catch (err) {
+    if (gen !== analysisGen) return; // superseded by a newer dataset — drop it
+    console.error("Analysis refresh failed:", err);
+    banner("Could not load the analysis: " + err.message +
+      (err.hint ? " — " + err.hint : ""));
+    return;
+  }
+  if (gen !== analysisGen || state.datasetId !== datasetId) return;
   state.ratios = ratios;
   state.dupont = dupont;
   state.trends = trends;
@@ -473,6 +517,17 @@ function renderCommonSize(boxId, rows, periods) {
 /* ------------------------------------------------------------------- flags */
 function renderFlags() {
   const data = state.flags;
+  if (!data) {
+    // A refresh drops the uploaded dataset while its server-side job keeps
+    // running; rendering must fail visibly, not by TypeError into a false toast.
+    $("flag-cards").innerHTML = "";
+    $("flags-panel").hidden = true;
+    $("flags-empty").hidden = false;
+    $("flags-empty").innerHTML = "<p>数据集已丢失，请重新导入 — dataset not " +
+      "loaded. Re-import the statement to see the red-flag screen and any " +
+      "attached explanations.</p>";
+    return;
+  }
   $("flags-empty").hidden = true;
   $("flags-panel").hidden = false;
   const flags = data.flags;
@@ -587,9 +642,12 @@ async function interpret() {
 
 async function startFlagJob() {
   try {
-    await api("/api/ai/flags", {
+    const data = await api("/api/ai/flags", {
       dataset_id: state.datasetId, provider_config: providerConfig(),
     });
+    // Keep the id: mock jobs finish before the first poll, so completion
+    // cannot depend on ever observing a running/queued state.
+    state.pendingJobId = (data && data.job_id) || null;
     toast("Flag walkthrough started — progress under the masthead.");
     watchJobs();
   } catch (err) {
@@ -605,13 +663,19 @@ function watchJobs() {
   pollJobs();
 }
 
+function stopJobPolling() {
+  if (state.jobTimer) clearInterval(state.jobTimer);
+  state.jobTimer = null;
+}
+
 async function pollJobs() {
   let data;
   try {
     data = await fetch("/api/jobs").then((r) => r.json());
   } catch (err) { return; }
-  const active = (data.jobs || []).find((j) => j.status === "running" || j.status === "queued");
+  const jobs = data.jobs || [];
   const bar = $("jobbar");
+  const active = jobs.find((j) => j.status === "running" || j.status === "queued");
   if (active) {
     currentJobId = active.id;
     bar.hidden = false;
@@ -623,38 +687,80 @@ async function pollJobs() {
       active.usage.completion_tokens.toLocaleString() + " tokens";
     return;
   }
-  const last = (data.jobs || [])[0];
-  if (last && currentJobId === last.id &&
-      ["done", "error", "cancelled"].includes(last.status)) {
+  // Claim by the id returned from POST /api/ai/flags (or the id observed while
+  // running): the job may already be done on the very first poll.
+  const last = jobs.find((j) => (state.pendingJobId && j.id === state.pendingJobId) ||
+                               (currentJobId && j.id === currentJobId));
+  if (!last) {
+    bar.hidden = true;
+    stopJobPolling();
     currentJobId = null;
-    bar.hidden = true;
-    clearInterval(state.jobTimer);
-    state.jobTimer = null;
-    if (last.status === "done") {
-      addUsage({ calls: last.usage.calls, prompt_tokens: last.usage.prompt_tokens,
-        completion_tokens: last.usage.completion_tokens });
-      try {
-        const detail = await fetch("/api/jobs/" + last.id).then((r) => r.json());
-        (detail.results || []).forEach((row) => {
-          state.flagExplanations[row.id] = row.text;
-        });
-        if ((detail.results || []).length) {
-          renderFlags();
-          $("flags-preview").hidden = false;
-          $("flags-preview").textContent = detail.results
-            .map((r) => "◆ " + r.id + "\n" + r.text).join("\n\n");
-        }
-      } catch (err) { /* job detail gone */ }
-      toast("Flag walkthrough finished: " + last.message,
-        "Explanations attached to the flag cards and the record.");
-    } else if (last.status === "error") {
-      toast("Flag walkthrough failed: " + last.message, "", true);
-    } else {
-      toast("Flag walkthrough cancelled. " + last.message);
+    if (state.pendingJobId) {
+      state.pendingJobId = null;
+      toast("Flag walkthrough job vanished — start it again.", "", true);
     }
-  } else if (!active) {
-    bar.hidden = true;
-    if (state.jobTimer && !currentJobId) { clearInterval(state.jobTimer); state.jobTimer = null; }
+    return;
+  }
+  if (!["done", "error", "cancelled"].includes(last.status)) return;
+  currentJobId = null;
+  state.pendingJobId = null;
+  bar.hidden = true;
+  stopJobPolling();
+  if (last.status === "done") {
+    addUsage({ calls: last.usage.calls, prompt_tokens: last.usage.prompt_tokens,
+      completion_tokens: last.usage.completion_tokens });
+    if (!state.flags) {
+      renderFlags(); // surfaces "数据集已丢失，请重新导入"
+      toast("数据集已丢失，请重新导入 — the flag walkthrough finished, but its " +
+        "dataset is no longer loaded.",
+        "Re-import the statement; the explanations were not attached.", true);
+      return;
+    }
+    if (last.dataset_id && last.dataset_id !== state.datasetId) {
+      toast("Flag walkthrough finished for a previous dataset.",
+        "Its explanations were not attached to the current one.");
+      return;
+    }
+    let detail;
+    try {
+      const response = await fetch("/api/jobs/" + last.id);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      detail = await response.json();
+    } catch (err) {
+      console.error("Could not load flag-walkthrough results:", err);
+      toast("Flag walkthrough finished, but its results could not be loaded.",
+        err.message, true);
+      return;
+    }
+    if (detail.error) {
+      console.error("Flag-walkthrough job reported an error:", detail.error);
+      toast("Flag walkthrough failed: " + (detail.error.message || last.message),
+        detail.error.hint || "", true);
+      return;
+    }
+    const results = detail.results || [];
+    results.forEach((row) => {
+      state.flagExplanations[row.id] = row.text;
+    });
+    try {
+      if (results.length) {
+        renderFlags();
+        $("flags-preview").hidden = false;
+        $("flags-preview").textContent = results
+          .map((r) => "◆ " + r.id + "\n" + r.text).join("\n\n");
+      }
+    } catch (err) {
+      console.error("Could not render flag explanations:", err);
+      toast("Flag walkthrough finished, but rendering the explanations failed.",
+        err.message, true);
+      return;
+    }
+    toast("Flag walkthrough finished: " + last.message,
+      results.length ? "Explanations attached to the flag cards and the record." : "");
+  } else if (last.status === "error") {
+    toast("Flag walkthrough failed: " + last.message, "", true);
+  } else {
+    toast("Flag walkthrough cancelled. " + last.message);
   }
 }
 
@@ -688,6 +794,53 @@ async function applyQaState(qa) {
     if (qa === "complete") {
       await composeRecord();
     }
+  }
+}
+
+/* ------------------------------------------------------- refresh recovery */
+async function resumeJobForDataset(datasetId) {
+  // A refresh forgets which job was ours; adopt the newest job for this
+  // dataset so the progress bar and results come back.
+  let data;
+  try {
+    data = await fetch("/api/jobs").then((r) => r.json());
+  } catch (err) {
+    console.error("Could not list jobs while restoring the dataset:", err);
+    return;
+  }
+  const jobs = data.jobs || [];
+  const running = jobs.find((j) => j.dataset_id === datasetId &&
+    (j.status === "running" || j.status === "queued"));
+  if (running) {
+    currentJobId = running.id;
+    state.pendingJobId = running.id;
+    return;
+  }
+  const finished = jobs.find((j) => j.dataset_id === datasetId && j.status === "done");
+  if (finished && !Object.keys(state.flagExplanations).length) {
+    state.pendingJobId = finished.id; // claim it so explanations render
+  }
+}
+
+async function restoreDatasetFromUrl() {
+  const wanted = new URLSearchParams(location.search).get("dataset");
+  if (!wanted) return;
+  try {
+    const response = await fetch("/api/datasets/" + encodeURIComponent(wanted));
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) {
+      throw data.error || { code: "http_" + response.status,
+        message: "Request failed (" + response.status + ")." };
+    }
+    adoptDataset(data);
+    await resumeJobForDataset(wanted);
+  } catch (err) {
+    console.error("Could not restore the dataset from the URL:", err);
+    banner("数据集已丢失，请重新导入 — " + (err.message ||
+      "the dataset in this link is no longer in memory."));
+    const url = new URL(location.href);
+    url.searchParams.delete("dataset");
+    history.replaceState(null, "", url.toString());
   }
 }
 
@@ -769,6 +922,7 @@ async function init() {
   bind();
   restoreProviderPrefs();
   await loadFixtures();
+  await restoreDatasetFromUrl(); // P1-12: restore state before re-attaching jobs
   watchJobs(); // re-attach to any AI job that survived a refresh
   const qa = new URLSearchParams(location.search).get("qa");
   if (qa) {

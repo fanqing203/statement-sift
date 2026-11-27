@@ -290,8 +290,18 @@ def beneish_flag(table: StatementTable, cfg: Dict[str, Any]) -> FlagRecord:
     def val(fieldname, label):
         return table.get(fieldname, label)
 
-    def sdiv(a, b, default=1.0):
-        return a / b if abs(b) > 1e-9 else default
+    zero_denominators: set = set()
+
+    def sdiv(a, b, denom_label=None):
+        """None when the denominator is ~0 — a silent 1.0 would fabricate a
+        'no change' component and hand a zero-revenue filer a clean score."""
+        if b is None:
+            return None
+        if abs(b) <= 1e-9:
+            if denom_label:
+                zero_denominators.add(denom_label + "=0")
+            return None
+        return a / b
 
     rev_t, rev_p = val("revenue", latest), val("revenue", prior)
     rec_t, rec_p = val("receivables", latest), val("receivables", prior)
@@ -304,14 +314,44 @@ def beneish_flag(table: StatementTable, cfg: Dict[str, Any]) -> FlagRecord:
     ni_t, ocf_t = val("net_income", latest), val("ocf", latest)
     tl_t, tl_p = val("total_liabilities", latest), val("total_liabilities", prior)
 
-    dsri = sdiv(sdiv(rec_t, rev_t), sdiv(rec_p, rev_p))
-    gmi = sdiv(sdiv(rev_p - cogs_p, rev_p), sdiv(rev_t - cogs_t, rev_t))
-    aqi = sdiv(1.0 - sdiv(ca_t + ppe_t, ta_t), 1.0 - sdiv(ca_p + ppe_p, ta_p))
-    sgi = sdiv(rev_t, rev_p)
-    depi = sdiv(sdiv(dep_p, dep_p + ppe_p), sdiv(dep_t, dep_t + ppe_t))
-    sgai = sdiv(sdiv(sga_t, rev_t), sdiv(sga_p, rev_p))
-    tata = sdiv(ni_t - ocf_t, ta_t, 0.0)
-    lvgi = sdiv(sdiv(tl_t, ta_t), sdiv(tl_p, ta_p))
+    def nested(a, b, c, d, labels):
+        """sdiv(a/b, c/d) where either inner denominator may be zero."""
+        numer = sdiv(a, b, labels[0])
+        denom = sdiv(c, d, labels[1])
+        if numer is None or denom is None:
+            return None
+        return sdiv(numer, denom)
+
+    dsri = nested(rec_t, rev_t, rec_p, rev_p, ("revenue", "revenue"))
+    gmi = nested(rev_p - cogs_p, rev_p, rev_t - cogs_t, rev_t,
+                 ("revenue", "revenue"))
+    aqi_n = None if ca_t is None or ppe_t is None else \
+        1.0 - sdiv(ca_t + ppe_t, ta_t, "total_assets")
+    aqi_d = None if ca_p is None or ppe_p is None else \
+        1.0 - sdiv(ca_p + ppe_p, ta_p, "total_assets")
+    aqi = None if aqi_n is None or aqi_d is None else sdiv(aqi_n, aqi_d)
+    sgi = sdiv(rev_t, rev_p, "revenue")
+    depi = nested(dep_p, (dep_p + ppe_p) if None not in (dep_p, ppe_p) else None,
+                  dep_t, (dep_t + ppe_t) if None not in (dep_t, ppe_t) else None,
+                  ("depreciation+ppe", "depreciation+ppe"))
+    sgai = nested(sga_t, rev_t, sga_p, rev_p, ("revenue", "revenue"))
+    # TATA is the one component with an accepted 0 convention when assets are 0.
+    tata = sdiv(ni_t - ocf_t, ta_t, "total_assets")
+    if tata is None and abs(ta_t or 0.0) <= 1e-9:
+        tata = 0.0
+        zero_denominators.discard("total_assets=0")
+    lvgi = nested(tl_t, ta_t, tl_p, ta_p, ("total_assets", "total_assets"))
+
+    components = {"DSRI": dsri, "GMI": gmi, "AQI": aqi, "SGI": sgi,
+                  "DEPI": depi, "SGAI": sgai, "TATA": tata, "LVGI": lvgi}
+    unusable = [name for name, value in components.items() if value is None]
+    if unusable:
+        record = _not_evaluable(
+            "beneish", "Beneish M-Score (8 components)", BENEISH,
+            "components not computable: " + ", ".join(unusable))
+        record.evidence = {"not_evaluable_components": unusable,
+                           "zero_denominators": sorted(zero_denominators)}
+        return record
 
     m = (-4.84 + 0.920 * dsri + 0.528 * gmi + 0.404 * aqi + 0.892 * sgi
          + 0.115 * depi - 0.172 * sgai + 4.679 * tata - 0.327 * lvgi)

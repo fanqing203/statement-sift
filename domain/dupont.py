@@ -13,20 +13,22 @@ percentage points. Exact for products, no residual term.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .model import StatementTable
 
 
 def _factors(table: StatementTable, label: str, prior: Optional[str]
-             ) -> Optional[Dict[str, Any]]:
+             ) -> Tuple[Optional[Dict[str, Any]], str]:
     def val(fieldname):
         return table.get(fieldname, label)
 
     revenue, ni, ta, eq = (val("revenue"), val("net_income"),
                            val("total_assets"), val("equity"))
-    if None in (revenue, ni, ta, eq) or min(abs(revenue), abs(ta), abs(eq)) < 1e-9:
-        return None
+    if None in (revenue, ni, ta, eq):
+        return None, "missing inputs — DuPont not meaningful"
+    if min(abs(revenue), abs(ta), abs(eq)) < 1e-9:
+        return None, "revenue, assets or equity near zero — DuPont not meaningful"
     avg_ta, avg_eq = ta, eq
     if prior is not None:
         prev_ta = table.get("total_assets", prior)
@@ -35,6 +37,12 @@ def _factors(table: StatementTable, label: str, prior: Optional[str]
             avg_ta = (ta + prev_ta) / 2.0
         if prev_eq is not None:
             avg_eq = (eq + prev_eq) / 2.0
+    # Period-end equity can be large while the average equity the multiplier
+    # divides by collapses to ~0 (e.g. +500 then -500): refuse that period
+    # instead of emitting an astronomically large ROE or dividing by zero.
+    if (abs(avg_ta) < 1e-6 or abs(avg_eq) < 1e-6 or
+            abs(avg_eq) / max(abs(avg_ta), 1e-9) < 0.01):
+        return None, "equity near zero — DuPont not meaningful"
     pretax, tax = val("pretax_income"), val("tax_expense")
     op = val("operating_profit")
     three = {
@@ -57,7 +65,7 @@ def _factors(table: StatementTable, label: str, prior: Optional[str]
                                   "equity")])
     return {"period": label, "three": three, "three_roe": three_roe,
             "five": five,
-            "status": "estimated" if status == "imputed" else "measured"}
+            "status": "estimated" if status == "imputed" else "measured"}, ""
 
 
 def _attribution(prev: Dict[str, float], cur: Dict[str, float],
@@ -82,10 +90,13 @@ def _attribution(prev: Dict[str, float], cur: Dict[str, float],
 def decompose(table: StatementTable) -> Dict[str, Any]:
     labels = table.period_labels
     periods: List[Dict[str, Any]] = []
+    skipped: List[Dict[str, str]] = []
     for i, label in enumerate(labels):
-        factors = _factors(table, label, labels[i - 1] if i > 0 else None)
+        factors, note = _factors(table, label, labels[i - 1] if i > 0 else None)
         if factors is not None:
             periods.append(factors)
+        else:
+            skipped.append({"period": label, "note": note})
     attributions: List[Dict[str, Any]] = []
     for prev_f, cur_f in zip(periods, periods[1:]):
         rows = _attribution(prev_f["three"], cur_f["three"],
@@ -104,6 +115,7 @@ def decompose(table: StatementTable) -> Dict[str, Any]:
     return {
         "available": bool(periods),
         "periods": periods,
+        "skipped": skipped,
         "attributions": attributions,
         "citation": ("DuPont identity per Corporate Finance Institute: "
                      "ROE = net margin × asset turnover × equity multiplier; "

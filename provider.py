@@ -16,6 +16,7 @@ import socket
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 
 class ProviderError(RuntimeError):
@@ -46,9 +47,28 @@ PRESETS: Dict[str, Dict[str, str]] = {
 TIMEOUT_SECONDS = 90
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every 3xx. Following one would resend the Authorization /
+    x-api-key header to a host that never passed the HTTPS/localhost check."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
 def _is_local(url: str) -> bool:
-    return any(url.startswith(prefix) for prefix in
-               ("http://127.0.0.1", "http://localhost", "http://[::1]"))
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme != "http":
+        return False
+    return (parts.hostname or "").lower() in _LOCAL_HOSTS
 
 
 def resolve_config(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -94,9 +114,12 @@ def _post(url: str, headers: Dict[str, str], body: Dict[str, Any],
     for name, value in headers.items():
         request.add_header(name, value)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _OPENER.open(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            raise ProviderError("redirect_refused",
+                                "端点返回了重定向，已拒绝以防止密钥外泄。请检查 base_url 是否正确。")
         detail = ""
         try:
             raw = exc.read().decode("utf-8", "replace")[:400]

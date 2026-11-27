@@ -150,6 +150,7 @@ web/                 # frontend (forensic-ledger design system)
 - The cleaner maps the fields it recognizes and shows the rest as unmapped — it never guesses a column meaning silently; use the re-mapping UI for unusual headers.
 - Beneish and the AAII-style rules are screens calibrated on US annual data; they are evidence to investigate, not verdicts.
 - Quarterly data is parsed but flags and CAGR are most meaningful on annual periods.
+- Chinese quarterly filings are cumulative: `06-30` is H1 year-to-date and `09-30` is 9-month year-to-date. Growth rates, CAGR and turnover days treat every period as an independent single period, so they overstate period-over-period moves on cumulative data (read them as changes in the cumulative total, not single-quarter growth). Import annual data when in doubt — the cleaner emits an explicit warning when Q2/Q3 periods are present.
 - Bundled fixtures are synthetic (演示用合成数据); they demonstrate the machinery, not any real company.
 - Nothing in this tool is investment advice.
 

@@ -24,6 +24,18 @@ def _avg(table: StatementTable, fieldname: str, label: str,
     return current, False
 
 
+def _near_zero_equity(equity: Optional[float],
+                      assets: Optional[float]) -> bool:
+    """An equity balance is degenerate when it is ~0 either absolutely or
+    relative to total assets — dividing by it says nothing about returns."""
+    if equity is None:
+        return False
+    if abs(equity) < 1e-6:
+        return True
+    return (assets is not None and
+            abs(equity) / max(abs(assets), 1e-9) < 0.01)
+
+
 def _status_for(table: StatementTable, pairs, averaged: bool) -> str:
     worst = table.worst_status(pairs)
     if worst == "missing":
@@ -48,10 +60,16 @@ def compute_ratios(table: StatementTable,
         def emit(key: str, name: str, family: str, value: Optional[float],
                  formula: str, inputs: Dict[str, Optional[float]],
                  pairs, note: str = "", percent: bool = False,
-                 averaged: bool = False) -> None:
-            status = "unavailable" if value is None else \
-                ("estimated" if (table.worst_status(pairs) == "imputed" or averaged)
-                 else "measured")
+                 averaged: bool = False,
+                 status_override: Optional[str] = None) -> None:
+            if value is None:
+                status = "unavailable"
+            elif status_override is not None:
+                status = status_override
+            elif table.worst_status(pairs) == "imputed" or averaged:
+                status = "estimated"
+            else:
+                status = "measured"
             if value is None and any(v is not None for v in inputs.values()):
                 note = note or "an input is missing or zero"
             out.append(RatioValue(key=key, label=name, family=family,
@@ -89,31 +107,54 @@ def compute_ratios(table: StatementTable,
              note="average balance" if used_a else "period-end balance",
              percent=True, averaged=used_a)
         avg_eq, used_e = _avg(table, "equity", label, prior, use_avg)
+        roe_note = "average balance" if used_e else "period-end balance"
+        if _near_zero_equity(avg_eq, ta):
+            avg_eq = None
+            roe_note = "equity near zero — ROE not meaningful"
         emit("roe", "Return on equity", "profitability",
              ratio(ni, avg_eq), "net_income / avg(equity)",
              {"net_income": ni, "avg_equity": avg_eq},
              [("net_income", label), ("equity", label)],
-             note="average balance" if used_e else "period-end balance",
-             percent=True, averaged=used_e)
+             note=roe_note, percent=True, averaged=used_e)
         tax, pretax = val("tax_expense"), val("pretax_income")
         interest = val("interest_expense") or val("finance_expense")
+        roic_note = ""
         nopat = None
-        if op is not None and pretax is not None and tax is not None and \
-                abs(pretax) > 1e-9:
-            nopat = op * (1.0 - tax / pretax)
+        if pretax is not None:
+            if pretax <= 0:
+                roic_note = ("loss-making period (pretax income <= 0) — "
+                             "NOPAT and ROIC are not meaningful")
+            elif op is not None and tax is not None:
+                etr = tax / pretax
+                if not (0.0 <= etr <= 1.0):
+                    etr = 0.25
+                    roic_note = ("effective tax rate out of range, fell back "
+                                 "to 25%")
+                nopat = op * (1.0 - etr)
         invested = None
+        std_missing = False
         if ta is not None:
             cl = val("current_liabilities")
-            std = val("short_term_debt") or 0.0
             if cl is not None:
+                std_val = val("short_term_debt")
+                std_missing = std_val is None
+                std = 0.0 if std_missing else std_val
                 invested = ta - (cl - std)
+        if std_missing:
+            roic_note = "; ".join(filter(None, [
+                roic_note,
+                "short_term_debt missing — invested capital assumes zero "
+                "interest-bearing short debt"]))
         emit("roic", "Return on invested capital", "profitability",
              ratio(nopat, invested),
              "operating_profit×(1−tax/pretax) / (assets − non-debt CL)",
              {"nopat": nopat, "invested_capital": invested},
              [("operating_profit", label), ("total_assets", label),
-              ("current_liabilities", label)],
-             note="NOPAT uses the effective tax rate", percent=True)
+              ("current_liabilities", label), ("short_term_debt", label)],
+             note=roic_note or "NOPAT uses the effective tax rate",
+             percent=True,
+             status_override="estimated"
+             if std_missing and invested is not None else None)
         # liquidity -----------------------------------------------------------
         ca, cl = val("current_assets"), val("current_liabilities")
         inv, cash = val("inventory"), val("cash")
@@ -173,7 +214,11 @@ def compute_ratios(table: StatementTable,
              {"revenue": revenue, "avg_total_assets": avg_ta},
              [("revenue", label), ("total_assets", label)], averaged=used_a)
         # cash quality --------------------------------------------------------
-        ocf, capex = val("ocf"), val("capex")
+        ocf = val("ocf")
+        capex_raw = val("capex")
+        capex = abs(capex_raw) if capex_raw is not None else None
+        capex_note = ("capex sign normalized to positive outlay"
+                      if capex_raw is not None and capex_raw < 0 else "")
         emit("ocf_to_ni", "OCF / net income", "cash",
              ratio(ocf, ni), "ocf / net_income",
              {"ocf": ocf, "net_income": ni},
@@ -186,14 +231,16 @@ def compute_ratios(table: StatementTable,
              [("net_income", label), ("ocf", label), ("total_assets", label)],
              percent=True, averaged=used_a)
         emit("capex_intensity", "Capex / revenue", "cash",
-             ratio(capex, revenue), "capex / revenue",
-             {"capex": capex, "revenue": revenue},
-             [("capex", label), ("revenue", label)], percent=True)
+             ratio(capex, abs(revenue) if revenue is not None else None),
+             "capex / revenue",
+             {"capex": capex, "capex_raw": capex_raw, "revenue": revenue},
+             [("capex", label), ("revenue", label)], note=capex_note,
+             percent=True)
         fcf = None if ocf is None or capex is None else ocf - capex
         emit("fcf", "Free cash flow", "cash", fcf, "ocf − capex",
-             {"ocf": ocf, "capex": capex},
+             {"ocf": ocf, "capex": capex, "capex_raw": capex_raw},
              [("ocf", label), ("capex", label)],
-             note="level, not a ratio")
+             note="; ".join(filter(None, ["level, not a ratio", capex_note])))
     return out
 
 

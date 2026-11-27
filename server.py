@@ -265,6 +265,25 @@ def handle_ai_flags(body: Dict[str, Any]) -> Dict[str, Any]:
     return {"job_id": job_id}
 
 
+def handle_get_dataset(dataset_id: str) -> Dict[str, Any]:
+    """Read-only recovery for a page refresh: rebuild the frontend state."""
+    with STATE_LOCK:
+        ds = DATASETS.get(dataset_id)
+    if ds is None:
+        raise ApiError(404, "dataset_gone", "Dataset no longer in memory "
+                       "(it may have been evicted by newer imports, or the "
+                       "server restarted).", "Re-import the file or reload a sample.")
+    return {"dataset_id": ds["id"], "name": ds["name"],
+            "clean_report": ds["report"].to_dict(),
+            "table": ds["table"].to_dict(),
+            "fields_present": ds["table"].fields_present(),
+            "field_labels": {k: {"en": v["en"], "zh": v["zh"]}
+                             for k, v in FIELDS.items()},
+            "synthetic": bool(ds.get("synthetic")),
+            "ai_summary": ds.get("ai_summary"),
+            "flag_explanations": ds.get("flag_explanations") or []}
+
+
 def handle_export(body: Dict[str, Any]) -> Dict[str, Any]:
     ds = _dataset(body.get("dataset_id"))
     return brief_module.build_record(
@@ -302,9 +321,38 @@ def _job_public(job: Dict[str, Any], with_results: bool = False) -> Dict[str, An
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "StatementSift/" + VERSION
+    timeout = 30  # socket read timeout; a stalled client must not hold a thread
 
     def log_message(self, fmt, *args):  # keep logs free of bodies and queries
         print("[%s] %s %s" % (_now(), self.command, self.path.split("?")[0]))
+
+    def _check_host(self) -> bool:
+        """Refuse requests whose Host is not this machine (DNS rebinding)."""
+        raw = (self.headers.get("Host") or "").strip().lower()
+        if raw.startswith("["):  # bracketed IPv6 literal, e.g. [::1]:8162
+            host = raw[1:].split("]", 1)[0]
+        else:
+            host = raw.split(":")[0]
+        if host in {"127.0.0.1", "localhost", "::1", ""}:
+            return True
+        self._send_json({"error": {"code": "forbidden_host",
+                                   "message": "Host not allowed"}}, 403)
+        return False
+
+    def _check_origin(self) -> bool:
+        """Refuse cross-origin browser requests aimed at the local API."""
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if not origin:
+            return True
+        port = self.server.server_address[1]
+        allowed = {"http://127.0.0.1:%d" % port,
+                   "http://localhost:%d" % port,
+                   "http://[::1]:%d" % port}
+        if origin in allowed:
+            return True
+        self._send_json({"error": {"code": "forbidden_origin",
+                                   "message": "Origin not allowed"}}, 403)
+        return False
 
     def _send_json(self, payload: Any, status: int = 200) -> None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -322,6 +370,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         try:
+            if not (self._check_host() and self._check_origin()):
+                return
             if path == "/api/health":
                 return self._send_json({"ok": True, "version": VERSION,
                                         "product": "statement-sift"})
@@ -329,6 +379,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json({"fixtures": [
                     {k: v for k, v in entry.items() if k != "file"}
                     for entry in fixture_manifest()]})
+            if path.startswith("/api/datasets/"):
+                dataset_id = path.split("/")[3]
+                return self._send_json(handle_get_dataset(dataset_id))
             if path == "/api/jobs":
                 with STATE_LOCK:
                     jobs = [_job_public(j) for j in
@@ -352,6 +405,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?")[0]
         try:
+            if not (self._check_host() and self._check_origin()):
+                return
             if path.startswith("/api/jobs/") and path.endswith("/cancel"):
                 job_id = path.split("/")[3]
                 with STATE_LOCK:
@@ -363,9 +418,15 @@ class Handler(BaseHTTPRequestHandler):
             handler = POST_ROUTES.get(path)
             if handler is None:
                 raise ApiError(404, "not_found", "No route %s." % path, "")
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
-                raise ApiError(413, "too_large", "Request exceeds 25MB.", "")
+            raw_length = self.headers.get("Content-Length")
+            try:
+                length = int(raw_length or 0)
+            except (TypeError, ValueError):
+                raise ApiError(400, "bad_length",
+                               "Content-Length is not a number.", "")
+            if length < 0 or length > MAX_BODY:
+                raise ApiError(400, "bad_length",
+                               "Content-Length must be 0..%d." % MAX_BODY, "")
             raw = self.rfile.read(length) if length else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8", "replace") or "{}")

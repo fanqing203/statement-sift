@@ -18,7 +18,9 @@ from .model import (FIELDS, CleanReport, Period, StatementTable, merged_config,
 
 _FULLWIDTH = str.maketrans("０１２３４５６７８９．－（）％，", "0123456789.-()%,")
 _SUFFIX = {"万": 1e4, "萬": 1e4, "亿": 1e8, "億": 1e8, "千": 1e3, "百万": 1e6}
+_SUFFIX_ORDERED = sorted(_SUFFIX.items(), key=lambda kv: len(kv[0]), reverse=True)
 _NUM_RE = re.compile(r"^-?\d+(?:\.\d+)?$")
+_DATE_LIKE_RE = re.compile(r"(?:19|20)\d{2}\s*[-/.年]\s*\d{1,2}")
 
 # Fields that can be derived when missing; (target, formula, inputs)
 _DERIVABLE = [
@@ -61,18 +63,19 @@ def parse_cell(raw: Any, report: CleanReport, fieldname: str,
         percent = True
         text = text[:-1].strip()
     suffix_mult = 1.0
-    for suffix, mult in _SUFFIX.items():
-        if text.endswith(suffix):
+    numeric = text[:-1].strip() if text.endswith("元") else text
+    for suffix, mult in _SUFFIX_ORDERED:
+        if numeric.endswith(suffix):
             suffix_mult = mult
-            text = text[: -len(suffix)].strip()
+            numeric = numeric[: -len(suffix)].strip()
             report.add("unit-suffix", fieldname, period, original,
-                       text + "×" + str(int(mult)))
+                       numeric + "×" + str(int(mult)))
             break
-    if not _NUM_RE.match(text):
+    if not _NUM_RE.match(numeric):
         report.add("malformed", fieldname, period, original, "(dropped)",
                    "cell is not numeric after normalization")
         return None
-    value = float(text)
+    value = float(numeric)
     if negative:
         value = -value
     if percent:
@@ -102,6 +105,10 @@ def build_table(content: str, preset: str = "auto",
                 for idx, canon in front["mapping"].items()},
         unmapped=front["unmapped"],
         rows_total=len(front["rows"]))
+    for header, canon in front.get("broad_aliases", {}).items():
+        if canon == "cogs":
+            report.warnings.append(
+                f"cogs 使用了{header}（含税金及附加与期间费用），毛利率可能被低估")
     if front["transposed"]:
         report.add("transpose", "*", "*", "periods were columns",
                    "grid transposed", front["orientation_note"])
@@ -120,6 +127,11 @@ def build_table(content: str, preset: str = "auto",
         if period is None:
             report.add("malformed", "period", "*", raw_period, "(row dropped)",
                        "unparseable period label")
+            if _DATE_LIKE_RE.search(str(raw_period)):
+                report.warnings.append(
+                    "Period label %r looks like a date but was not recognized — "
+                    "supported forms: 2023, 2023-12-31, 2023Q3, 2023H1, "
+                    "2023年1-9月, 2023中报." % raw_period)
             continue
         if period.label in seen:
             report.add("duplicate-dropped", "period", period.label, raw_period,
@@ -203,6 +215,11 @@ def _sanity_warnings(table: StatementTable, report: CleanReport) -> None:
     if len(table.periods) == 1:
         report.warnings.append("Single period only: trends, DuPont attribution "
                                "and several red flags are disabled.")
+    if any(p.quarter in (2, 3) for p in table.periods):
+        report.warnings.append(
+            "检测到季度/中报累计数据（如 06-30、09-30）：本工具的增长率、CAGR、"
+            "周转天数按独立单期处理，对累计口径会失真。建议改用年度数据，或理解"
+            "这些指标为'累计差额'而非'单季环比'。")
     label = table.period_labels[-1]
     ta = table.get("total_assets", label)
     tl = table.get("total_liabilities", label)

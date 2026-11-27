@@ -22,7 +22,7 @@ from .model import FIELDS, parse_period
 SYNONYMS: Dict[str, List[str]] = {
     "revenue": ["营业收入", "营业总收入", "主营业务收入", "revenue", "total revenue",
                 "sales", "net sales", "operating revenue", "turnover"],
-    "cogs": ["营业成本", "营业总成本", "主营业务成本", "cogs", "cost of goods sold",
+    "cogs": ["营业成本", "主营业务成本", "cogs", "cost of goods sold",
              "cost of revenue", "cost of sales"],
     "gross_profit": ["毛利润", "毛利", "gross profit", "gross margin amount"],
     "selling_expense": ["销售费用", "selling expense", "selling expenses"],
@@ -71,6 +71,14 @@ SYNONYMS: Dict[str, List[str]] = {
               "purchase of ppe"],
 }
 
+# Broad aliases are matched only when no strict alias of the same canonical
+# field appears anywhere in the table. A Chinese income statement lists
+# 营业总成本 (costs + taxes + period expenses) before 其中：营业成本 (COGS);
+# letting the broad label win would silently understate gross margin.
+BROAD_SYNONYMS: Dict[str, List[str]] = {
+    "cogs": ["营业总成本", "营业成本合计", "总成本"],
+}
+
 PERIOD_HEADERS = ["报告期", "报表日期", "报告日期", "日期", "期间", "年度", "period",
                   "date", "fiscal period", "fiscal year", "report date", "year"]
 
@@ -92,7 +100,8 @@ def normalize_header(raw: str) -> str:
     return text
 
 
-def _lookup_tables(preset: str) -> Tuple[Dict[str, str], List[str]]:
+def _lookup_tables(preset: str) -> Tuple[Dict[str, str], Dict[str, str],
+                                          List[str]]:
     lookup: Dict[str, str] = {}
     for canonical, variants in SYNONYMS.items():
         for variant in variants:
@@ -100,24 +109,40 @@ def _lookup_tables(preset: str) -> Tuple[Dict[str, str], List[str]]:
     for canonical, variants in PRESET_EXTRA.get(preset, {}).items():
         for variant in variants:
             lookup[normalize_header(variant)] = canonical
+    broad: Dict[str, str] = {}
+    for canonical, variants in BROAD_SYNONYMS.items():
+        for variant in variants:
+            broad[normalize_header(variant)] = canonical
     period_keys = [normalize_header(h) for h in PERIOD_HEADERS]
-    return lookup, period_keys
+    return lookup, broad, period_keys
 
 
-def match_field(header: str, preset: str = "auto") -> Optional[str]:
-    lookup, period_keys = _lookup_tables(preset)
+def _match_with_priority(header: str, preset: str = "auto"
+                         ) -> Tuple[Optional[str], int]:
+    """(canonical, priority): 0 = exact/strict alias, 1 = broad fallback,
+    2 = no match. Broad aliases rank below every strict alias."""
+    lookup, broad, period_keys = _lookup_tables(preset)
     norm = normalize_header(header)
     if not norm:
-        return None
+        return None, 2
     if norm in period_keys:
-        return "__period__"
+        return "__period__", 0
     if norm in lookup:
-        return lookup[norm]
+        return lookup[norm], 0
     compact = norm.replace(" ", "")
     for key, canonical in lookup.items():
         if key.replace(" ", "") == compact:
-            return canonical
-    return None
+            return canonical, 0
+    if norm in broad:
+        return broad[norm], 1
+    for key, canonical in broad.items():
+        if key.replace(" ", "") == compact:
+            return canonical, 1
+    return None, 2
+
+
+def match_field(header: str, preset: str = "auto") -> Optional[str]:
+    return _match_with_priority(header, preset)[0]
 
 
 # --------------------------------------------------------------- raw parsing
@@ -181,12 +206,17 @@ def parse_grid(content: str) -> Tuple[List[List[str]], str]:
 
 
 # --------------------------------------------------- unit hint + orientation
-_UNIT_HINT_RE = re.compile(r"单位\s*[:：]?\s*(百万元|万元|亿元|千元|元)")
+_UNIT_HINT_RE = re.compile(
+    r"单位\s*[:：]?\s*(?:人民币)?\s*(百万元|万元|亿元|千元|元)")
+_UNIT_PAREN_RE = re.compile(
+    r"[（(]\s*(?:人民币)?\s*(百万元|万元|亿元|千元|元)\s*[）)]")
 UNIT_MULTIPLIERS = {"元": 1.0, "千元": 1e3, "万元": 1e4, "百万元": 1e6, "亿元": 1e8}
 
 
 def extract_unit_hint(grid: List[List[str]]) -> Tuple[List[List[str]], str, float]:
-    """Find a 单位:万元-style hint anywhere; drop rows that carry ONLY the hint."""
+    """Find a 单位:万元-style hint anywhere; drop rows that carry ONLY the hint.
+    An explicit banner wins; failing that, a header/unit parenthetical such as
+    ＂营业收入(万元)＂ supplies the multiplier."""
     hint, multiplier = "", 1.0
     kept: List[List[str]] = []
     for row in grid:
@@ -200,6 +230,13 @@ def extract_unit_hint(grid: List[List[str]]) -> Tuple[List[List[str]], str, floa
                 _UNIT_HINT_RE.search(c) or not re.search(r"\d", c) for c in non_empty):
             continue  # a pure banner row like "单位:万元" — drop it
         kept.append(row)
+    if not hint:
+        for row in kept:
+            alt = _UNIT_PAREN_RE.search(" ".join(c for c in row if c))
+            if alt:
+                hint = alt.group(0)
+                multiplier = UNIT_MULTIPLIERS[alt.group(1)]
+                break
     return kept, hint, multiplier
 
 
@@ -235,35 +272,48 @@ def map_headers(headers: List[str], preset: str,
     user_map = user_map or {}
     norm_user = {normalize_header(k): v for k, v in user_map.items()}
 
-    def resolve(header: str) -> Tuple[Optional[str], bool]:
+    def resolve(header: str) -> Tuple[Optional[str], bool, int]:
         norm = normalize_header(header)
         if norm in norm_user:
-            return norm_user[norm] or "", True
-        return match_field(header, preset), False
+            return norm_user[norm] or "", True, 0
+        canonical, priority = _match_with_priority(header, preset)
+        return canonical, False, priority
 
     period_col: Optional[int] = None
     for idx, header in enumerate(headers):     # explicit period header first
-        canonical, overridden = resolve(header)
+        canonical, overridden, _ = resolve(header)
         if canonical == "__period__" and not overridden:
             period_col = idx
             break
-    mapping: Dict[int, str] = {}
-    unmapped: List[str] = []
-    used: Dict[str, int] = {}
+    # First pass collects every claim with its alias priority; winners are
+    # then chosen per field (strict beats broad, ties keep the earliest
+    # column), so column order can never hand `cogs` to 营业总成本 while a
+    # 营业成本 column exists later in the sheet.
+    claims: List[Tuple[int, str, str, int]] = []
     for idx, header in enumerate(headers):
         if idx == period_col:
             continue
-        canonical, overridden = resolve(header)
+        canonical, _, priority = resolve(header)
         if canonical == "__period__":
             canonical = None                   # a second period column: ignore
         if canonical and canonical in FIELDS:
-            if canonical in used:
-                unmapped.append(header)        # second claim loses; keep first
-                continue
-            used[canonical] = idx
-            mapping[idx] = canonical
+            claims.append((idx, header, canonical, priority))
         elif header.strip():
-            unmapped.append(header)
+            claims.append((idx, header, "", 2))
+    winners: Dict[str, Tuple[int, int]] = {}   # canonical -> (priority, idx)
+    for idx, _, canonical, priority in claims:
+        if not canonical:
+            continue
+        best = winners.get(canonical)
+        if best is None or (priority, idx) < best:
+            winners[canonical] = (priority, idx)
+    mapping: Dict[int, str] = {}
+    unmapped: List[str] = []
+    for idx, header, canonical, _ in claims:
+        if not canonical or winners[canonical][1] != idx:
+            unmapped.append(header)            # unmapped or losing duplicate
+            continue
+        mapping[idx] = canonical
     return mapping, period_col, unmapped
 
 
@@ -285,6 +335,14 @@ def orient_and_map(content: str, preset: str = "auto",
                           "rows.", "Each period must be one row (or one column "
                           "in the transposed layout).")
     mapping, period_col, unmapped = map_headers(headers, preset, user_map)
+    norm_user = {normalize_header(k) for k in (user_map or {})}
+    broad_aliases: Dict[str, str] = {}
+    for idx, canonical in mapping.items():
+        if normalize_header(headers[idx]) in norm_user:
+            continue                            # explicit user choice, not auto
+        matched, priority = _match_with_priority(headers[idx], preset)
+        if priority == 1 and matched == canonical:
+            broad_aliases[headers[idx]] = canonical
     if period_col is None:
         # look for any unmapped column whose cells parse as periods
         for idx in range(len(headers)):
@@ -298,6 +356,7 @@ def orient_and_map(content: str, preset: str = "auto",
                 break
     return {"headers": headers, "rows": rows, "mapping": mapping,
             "period_col": period_col, "unmapped": unmapped,
+            "broad_aliases": broad_aliases,
             "transposed": transposed, "orientation_note": note,
             "unit_hint": hint, "unit_multiplier": multiplier,
             "delimiter": delimiter, "preset": preset}
