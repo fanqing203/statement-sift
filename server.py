@@ -25,6 +25,8 @@ from domain import brief as brief_module
 from domain.clean import build_table
 from domain.crosscheck import run_crosschecks
 from domain.dupont import decompose
+from domain.evidence import build_evidence
+from domain.report import build_report
 from domain.ingest import FIELDS, IngestError
 from domain.model import merged_config
 from domain.ratios import by_family, compute_ratios
@@ -491,6 +493,24 @@ class Handler(BaseHTTPRequestHandler):
                                    "Re-import the file or reload a sample.")
                 return self._send_json(run_crosschecks(
                     ds["table"], ds.get("report"), ds.get("config")))
+            if path in ("/api/evidence", "/api/report"):
+                query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path
+                                 else "")
+                dataset_id = str((query.get("dataset_id") or [""])[0])
+                with STATE_LOCK:
+                    ds = DATASETS.get(dataset_id)
+                if ds is None:
+                    raise ApiError(404, "dataset_gone", "Dataset no longer in "
+                                   "memory (it may have been evicted by newer "
+                                   "imports, or the server restarted).",
+                                   "Re-import the file or reload a sample.")
+                evidence = build_evidence(ds["table"], ds.get("report"),
+                                          ds.get("config"))
+                if path == "/api/evidence":
+                    return self._send_json(evidence)
+                markdown = build_report(evidence, ds["table"], ds.get("report"),
+                                        ds.get("config"))
+                return self._send_json({"markdown": markdown})
             if path == "/api/jobs":
                 with STATE_LOCK:
                     jobs = [_job_public(j) for j in

@@ -8,7 +8,8 @@ const $ = (id) => document.getElementById(id);
 const state = {
   datasetId: null, name: null, report: null, table: null,
   fieldLabels: {}, ratios: null, dupont: null, trends: null,
-  flags: null, crosscheck: null, record: null, flagExplanations: {},
+  flags: null, crosscheck: null, evidence: null, record: null,
+  flagExplanations: {},
   sourceEncoding: null, // how the last uploaded file was decoded (utf-8 | gbk)
   usage: { calls: 0, prompt: 0, completion: 0 },
   jobTimer: null,
@@ -213,7 +214,9 @@ function adoptDataset(data) {
   state.fieldLabels = data.field_labels || {};
   state.flagExplanations = {};
   state.crosscheck = null;
+  state.evidence = null;
   renderCrosschecks(); // clear the previous dataset's tie-out immediately
+  renderEvidence();    // and its evidence panel
   (data.flag_explanations || []).forEach((row) => {
     if (row && row.id) state.flagExplanations[row.id] = row.text;
   });
@@ -278,14 +281,33 @@ async function refreshAnalysis(datasetId) {
       console.error("Cross-check request failed:", err);
       return null;
     });
-  let ratios, dupont, trends, flags, crosscheck;
+  // /api/evidence is read-only too. It is additive: a failure leaves the rest
+  // of the ledger intact and the panel says it could not load.
+  const evidenceRequest = fetch("/api/evidence?dataset_id=" +
+    encodeURIComponent(datasetId))
+    .then(async (response) => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || (data && data.error)) {
+        throw (data && data.error) || { message: "HTTP " + response.status };
+      }
+      if (state.datasetId !== datasetId) {
+        throw { code: "stale", message: "Dataset changed mid-request." };
+      }
+      return data;
+    })
+    .catch((err) => {
+      console.error("Evidence request failed:", err);
+      return null;
+    });
+  let ratios, dupont, trends, flags, crosscheck, evidence;
   try {
-    [ratios, dupont, trends, flags, crosscheck] = await Promise.all([
+    [ratios, dupont, trends, flags, crosscheck, evidence] = await Promise.all([
       request("/api/ratios"),
       request("/api/dupont"),
       request("/api/trends"),
       request("/api/flags"),
       crosscheckRequest,
+      evidenceRequest,
     ]);
   } catch (err) {
     if (gen !== analysisGen) return; // superseded by a newer dataset — drop it
@@ -300,11 +322,13 @@ async function refreshAnalysis(datasetId) {
   state.trends = trends;
   state.flags = flags;
   state.crosscheck = crosscheck;
+  state.evidence = evidence;
   renderRatios();
   renderDupont();
   renderTrends();
   renderFlags();
   renderCrosschecks();
+  renderEvidence();
 }
 
 function renderQuality(report, synthetic) {
@@ -645,6 +669,125 @@ function renderCrosschecks() {
     html + "</table></div>";
 }
 
+/* ---------------------------------------------------------------- evidence
+   The verdict panel slots in right after the cross-check section. It renders
+   the ranked evidence chain from /api/evidence and can export the Markdown
+   report from /api/report. Layout is appended, never reflowed. */
+function ensureEvidenceSection() {
+  if ($("sec-evidence")) return;
+  const anchor = $("sec-crosscheck") || $("sec-trends");
+  if (!anchor || !anchor.parentNode) return;
+  const section = document.createElement("section");
+  section.className = "section";
+  section.id = "sec-evidence";
+  section.innerHTML =
+    '<div class="section-head"><span class="section-num">EV</span>' +
+    "<h2>判断依据 Evidence &amp; verdict</h2></div>" +
+    '<p class="section-lede">把勾稽层、合理性层、编造特征层的命中项汇总，按证据力' +
+    "排序：硬证据（客观对错）先于强线索（统计异常），再先于弱线索（行为痕迹）。" +
+    "弱线索单独出现不定论，只作为核查方向。</p>" +
+    '<div id="evidence-verdict"></div>' +
+    '<div id="evidence-reasons"></div>' +
+    '<div class="field-row" style="margin-top:12px">' +
+    '<button class="btn btn-primary" id="btn-evidence-report" type="button" ' +
+    'disabled>导出判断报告 (.md)</button>' +
+    '<span id="evidence-report-status" class="muted small"></span></div>';
+  anchor.parentNode.insertBefore(section, anchor.nextSibling);
+  $("btn-evidence-report").addEventListener("click", downloadEvidenceReport);
+}
+
+function renderEvidence() {
+  ensureEvidenceSection();
+  const verdict = $("evidence-verdict");
+  if (!verdict) return;
+  const list = $("evidence-reasons");
+  const button = $("btn-evidence-report");
+  const data = state.evidence;
+  if (button) button.disabled = !(data && state.datasetId);
+  if (!data) {
+    verdict.innerHTML = '<p class="muted small">' +
+      (state.datasetId ? "判断依据加载中…" : "导入报表后显示判断依据。") + "</p>";
+    list.innerHTML = "";
+    return;
+  }
+  const styles = {
+    attention: ["存疑（需核实）", "var(--flag)", "var(--flag-soft)"],
+    insufficient: ["证据不足", "var(--imputed)", "var(--imputed-soft)"],
+    pass: ["未发现明显异常", "var(--ledger)", "transparent"],
+  };
+  const entry = styles[data.verdict] || styles.insufficient;
+  const counts = { hard: 0, strong: 0, weak: 0 };
+  const reasons = data.reasons || [];
+  reasons.forEach((reason) => {
+    counts[reason.strength] = (counts[reason.strength] || 0) + 1;
+  });
+  const level = data.data_level || {};
+  const caveat = data.verdict !== "attention" && reasons.length
+    ? '<div class="muted small">以下线索未达到单独定论的门槛，只作为核查方向，' +
+      "不改变结论。</div>"
+    : "";
+  verdict.innerHTML =
+    '<div style="padding:14px 16px;border:1px solid ' + entry[1] +
+    ";background:" + entry[2] + ';margin:8px 0 14px">' +
+    '<div style="font-size:24px;font-weight:800;color:' + entry[1] + '">' +
+    esc(entry[0]) + "</div>" +
+    '<div class="muted small">数据层级 ' + esc(level.level || "—") + " " +
+    esc(level.label || "") + " · 命中理由 " + (data.reason_count || 0) +
+    " 项（硬证据 " + counts.hard + " · 强线索 " + counts.strong +
+    " · 弱线索 " + counts.weak + "）</div>" +
+    (level.confidence_ceiling
+      ? '<div class="muted small">' + esc(level.confidence_ceiling) + "</div>"
+      : "") + caveat +
+    "</div>";
+  if (!reasons.length) {
+    list.innerHTML = '<p class="muted small">没有命中需要核实的理由。' +
+      "通过项与无法判定项见导出的报告。</p>";
+    return;
+  }
+  list.innerHTML = reasons.map((reason) => {
+    const verify = (reason.verify_what || []).map((item) =>
+      "<li>" + esc(item) + "</li>").join("");
+    return '<details class="card" style="margin-bottom:10px">' +
+      '<summary style="cursor:pointer;font-weight:700">' +
+      esc(reason.rank) + " · 【" + esc(reason.strength_label) + "】" +
+      esc(reason.title) + "</summary>" +
+      '<p style="margin:10px 0 4px"><b>现象</b>：' +
+      esc(reason.finding) + "</p>" +
+      '<p style="margin:4px 0"><b>为什么可疑</b>：' +
+      esc(reason.why_suspicious) + "</p>" +
+      '<p style="margin:4px 0 2px"><b>需要核实</b>：</p>' +
+      '<ul style="margin:0 0 6px 20px">' + verify + "</ul>" +
+      '<p style="margin:4px 0"><b>怎么核实</b>：' +
+      esc(reason.how_to_verify) + "</p>" +
+      '<p style="margin:4px 0"><b>其他可能解释</b>：' +
+      esc(reason.alternative || "—") + "</p></details>";
+  }).join("");
+}
+
+async function downloadEvidenceReport() {
+  if (!state.datasetId) return;
+  const button = $("btn-evidence-report");
+  const status = $("evidence-report-status");
+  button.disabled = true;
+  if (status) status.textContent = "生成中…";
+  try {
+    const response = await fetch("/api/report?dataset_id=" +
+      encodeURIComponent(state.datasetId));
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || (data && data.error)) {
+      throw (data && data.error) || { message: "HTTP " + response.status };
+    }
+    download("报表合理性判断报告.md", data.markdown,
+      "text/markdown;charset=utf-8");
+    if (status) status.textContent = "报告已生成。";
+  } catch (err) {
+    toast("报告生成失败：" + err.message, err.hint || "", true);
+    if (status) status.textContent = "";
+  } finally {
+    button.disabled = !(state.evidence && state.datasetId);
+  }
+}
+
 /* ------------------------------------------------------------------- flags */
 function renderFlags() {
   const data = state.flags;
@@ -978,6 +1121,7 @@ async function restoreDatasetFromUrl() {
 /* ------------------------------------------------------------------- init */
 function bind() {
   ensureCrosscheckSection();
+  ensureEvidenceSection();
   $("btn-ai-settings").addEventListener("click", openDrawer);
   $("drawer-close").addEventListener("click", closeDrawer);
   $("drawer-scrim").addEventListener("click", (event) => {
