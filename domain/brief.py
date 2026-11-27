@@ -7,6 +7,8 @@ import html as html_lib
 import re
 from typing import Any, Dict, List, Optional
 
+from .ingest import ROW_WIDTH_MARKER, detect_caliber_conflicts
+
 
 def _fmt(value: Optional[float], percent: bool = False) -> str:
     if value is None:
@@ -16,6 +18,31 @@ def _fmt(value: Optional[float], percent: bool = False) -> str:
     if abs(value) >= 1e6:
         return "{:,.0f}".format(value)
     return "%.2f" % value
+
+
+def _status_tag(status: Optional[str]) -> str:
+    """Same vocabulary as RatioValue.status: measured / estimated /
+    unavailable. An imputed cell or an averaged balance downgrades to
+    estimated — the brief must not claim more confidence than the engine."""
+    if status == "measured":
+        return "[measured]"
+    if status in ("estimated", "imputed"):
+        return "[estimated]"
+    return "—"
+
+
+def _fmt_share(value: Optional[float]) -> str:
+    return "—" if value is None else "%.1f%%" % value
+
+
+def _cagr_status(row: Dict[str, Any], cagr: Dict[str, Any],
+                 imputed_cells: set) -> str:
+    """A CAGR is only as measured as its endpoints: if either endpoint cell
+    was imputed by the cleaner, the growth figure is estimated."""
+    for label in (cagr.get("from"), cagr.get("to")):
+        if (row.get("field"), label) in imputed_cells:
+            return "estimated"
+    return "measured"
 
 
 def build_record(name: str,
@@ -51,10 +78,32 @@ def build_record(name: str,
             " — full log in the appendix [measured]")
     for warning in quality.get("warnings") or []:
         lines.append("- ⚠ %s" % warning)
+    # Ingest-level notices travel through the cleaning log: a row whose width
+    # could not be repaired is replaced by a marker, which the cleaner records
+    # as malformed. Surface it here so the drop is never silent.
+    actions = quality.get("actions") or []
+    malformed_rows: List[str] = []
+    for action in actions:
+        original = str(action.get("original") or "")
+        if original.startswith(ROW_WIDTH_MARKER) and original not in malformed_rows:
+            malformed_rows.append(original)
+    for original in malformed_rows[:5]:
+        lines.append("- ⚠ 行内列数与表头不符，整行数值已丢弃：%s" % original)
     unmapped = quality.get("unmapped") or []
     if unmapped:
         lines.append("- Unmapped columns (ignored): " +
                      ", ".join(unmapped[:10]))
+    mapped = quality.get("mapped") or {}
+    chosen = {canon: raw for raw, canon in mapped.items()}
+    for warning in detect_caliber_conflicts(
+            list(mapped.keys()) + list(unmapped), chosen):
+        lines.append("- ⚠ %s" % warning)
+    if mapped:
+        lines.append("- Column mapping 列映射（原表头 → 字段）:")
+        lines.append("| 原表头 | 字段 |")
+        lines.append("| --- | --- |")
+        for raw, canon in mapped.items():
+            lines.append("| %s | %s |" % (str(raw).replace("|", "｜"), canon))
     lines.append("")
 
     lines.append("## 2 · Ratio board 指标板")
@@ -72,24 +121,33 @@ def build_record(name: str,
             cells = []
             for period in periods:
                 cell = row["periods"].get(period) or {}
-                value = _fmt(cell.get("value"), row["percent"])
+                value = cell.get("value")
                 status = cell.get("status")
-                tag = "" if status == "measured" else \
-                    (" ˢ" if status == "estimated" else " ×")
-                cells.append(value + tag)
+                if value is None:
+                    cells.append("—")
+                else:
+                    cells.append("%s %s" % (_fmt(value, row["percent"]),
+                                            _status_tag(status)))
             lines.append("| %s | %s |" % (row["label"], " | ".join(cells)))
         lines.append("")
-    lines.append("_ˢ = estimated (an input was imputed or averaged); "
-                 "× = unavailable. Formulas are printed in-app per ratio._")
+    lines.append("_[measured] = read directly from the imported table; "
+                 "[estimated] = an input was imputed, derived, or averaged; "
+                 "— = unavailable. Formulas are printed in-app per ratio._")
     lines.append("")
 
     if dupont.get("available") and dupont.get("attributions"):
         lines.append("## 3 · DuPont driver attribution 杜邦归因")
+        dupont_status = {period.get("period"): period.get("status")
+                         for period in dupont.get("periods") or []}
         for att in dupont["attributions"]:
+            pair_status = (dupont_status.get(att["from_period"]),
+                           dupont_status.get(att["to_period"]))
+            roe_tag = "[estimated]" if "estimated" in pair_status \
+                else "[measured]"
             lines.append("- %s → %s: ROE %.1f%% → %.1f%% (Δ %+.1fpp) "
-                         "[measured]" % (att["from_period"], att["to_period"],
-                                         att["roe_from_pct"], att["roe_to_pct"],
-                                         att["delta_pp"]))
+                         "%s" % (att["from_period"], att["to_period"],
+                                 att["roe_from_pct"], att["roe_to_pct"],
+                                 att["delta_pp"], roe_tag))
             if att.get("rows"):
                 for row in att["rows"]:
                     lines.append("  - %s: %.3f → %.3f, contribution %+.1fpp "
@@ -100,14 +158,46 @@ def build_record(name: str,
                 lines.append("  - %s" % att["note"])
         lines.append("")
 
+    lines.append("## 4 · Trends 趋势")
     if trends.get("available"):
-        lines.append("## 4 · Trends 趋势")
+        imputed_cells = {(action.get("field"), action.get("period"))
+                         for action in actions
+                         if action.get("kind") == "imputed"}
         for row in trends["rows"]:
             cagr = row.get("cagr")
             if cagr and cagr.get("cagr_pct") is not None:
-                lines.append("- %s: CAGR %.1f%% (%s → %s, %s) [measured]" % (
+                tag = _status_tag(_cagr_status(row, cagr, imputed_cells))
+                lines.append("- %s: CAGR %.1f%% (%s → %s, %s) %s" % (
                     row["label"], cagr["cagr_pct"], cagr["from"], cagr["to"],
-                    cagr["note"]))
+                    cagr["note"], tag))
+    else:
+        lines.append("- 数据不足，跳过（少于两个可比期间）")
+    lines.append("")
+
+    lines.append("### 结构分析（共同比） Common-size")
+    if common.get("available"):
+        sections = (
+            ("利润表 · 各科目占营业收入", common.get("income_vs_revenue") or []),
+            ("资产负债表 · 各科目占总资产", common.get("balance_vs_assets") or []),
+        )
+        for title, rows in sections:
+            if not rows:
+                continue
+            share_periods = list(dict.fromkeys(
+                period for row in rows for period in row["periods"]))
+            lines.append("**%s**" % title)
+            lines.append("| 科目 | " + " | ".join(share_periods) + " |")
+            lines.append("|" + " --- |" * (len(share_periods) + 1))
+            for row in rows:
+                label = row.get("zh") or row.get("label") or row.get("field")
+                if row.get("zh") and row.get("label"):
+                    label = "%s %s" % (row["zh"], row["label"])
+                cells = [_fmt_share(row["periods"].get(period))
+                         for period in share_periods]
+                lines.append("| %s | %s |" % (label, " | ".join(cells)))
+            lines.append("")
+    else:
+        lines.append("- 数据不足，跳过（需要可用的利润表或资产负债表科目及其分母）")
         lines.append("")
 
     lines.append("## 5 · Red-flag screen 红旗筛查")
@@ -118,7 +208,7 @@ def build_record(name: str,
             continue
         mark = "⚑" if flag["triggered"] else "▢"
         lines.append("- %s **%s** (%s severity, %s confidence) — %s "
-                     "[measured; rule: %s]" % (mark, flag["id"],
+                     "[rule-based screen; rule: %s]" % (mark, flag["id"],
                                                flag["severity"],
                                                flag["confidence"],
                                                flag["summary"],

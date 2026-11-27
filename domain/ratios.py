@@ -12,16 +12,17 @@ FAMILIES = ["profitability", "liquidity", "leverage", "efficiency", "cash"]
 
 
 def _avg(table: StatementTable, fieldname: str, label: str,
-         prior: Optional[str], use_avg: bool) -> Tuple[Optional[float], bool]:
-    """Average balance when a prior period exists; (value, used_average)."""
+         prior: Optional[str],
+         use_avg: bool) -> Tuple[Optional[float], Tuple[str, ...]]:
+    """Average balance when a prior period exists; (value, periods_used)."""
     current = table.get(fieldname, label)
     if current is None:
-        return None, False
+        return None, ()
     if use_avg and prior is not None:
         prev = table.get(fieldname, prior)
         if prev is not None:
-            return (current + prev) / 2.0, True
-    return current, False
+            return (current + prev) / 2.0, (prior, label)
+    return current, (label,)
 
 
 def _near_zero_equity(equity: Optional[float],
@@ -34,15 +35,6 @@ def _near_zero_equity(equity: Optional[float],
         return True
     return (assets is not None and
             abs(equity) / max(abs(assets), 1e-9) < 0.01)
-
-
-def _status_for(table: StatementTable, pairs, averaged: bool) -> str:
-    worst = table.worst_status(pairs)
-    if worst == "missing":
-        return "unavailable"
-    if worst == "imputed" or averaged is False:
-        return "estimated" if worst == "imputed" else "measured"
-    return "measured"
 
 
 def compute_ratios(table: StatementTable,
@@ -99,14 +91,17 @@ def compute_ratios(table: StatementTable,
              ratio(ni, revenue), "net_income / revenue",
              {"net_income": ni, "revenue": revenue},
              [("net_income", label), ("revenue", label)], percent=True)
-        avg_ta, used_a = _avg(table, "total_assets", label, prior, use_avg)
+        avg_ta, ta_periods = _avg(table, "total_assets", label, prior, use_avg)
+        used_a = len(ta_periods) > 1
         emit("roa", "Return on assets", "profitability",
              ratio(ni, avg_ta), "net_income / avg(total_assets)",
              {"net_income": ni, "avg_total_assets": avg_ta},
-             [("net_income", label), ("total_assets", label)],
+             [("net_income", label)]
+             + [("total_assets", period) for period in ta_periods],
              note="average balance" if used_a else "period-end balance",
              percent=True, averaged=used_a)
-        avg_eq, used_e = _avg(table, "equity", label, prior, use_avg)
+        avg_eq, eq_periods = _avg(table, "equity", label, prior, use_avg)
+        used_e = len(eq_periods) > 1
         roe_note = "average balance" if used_e else "period-end balance"
         if _near_zero_equity(avg_eq, ta):
             avg_eq = None
@@ -114,10 +109,16 @@ def compute_ratios(table: StatementTable,
         emit("roe", "Return on equity", "profitability",
              ratio(ni, avg_eq), "net_income / avg(equity)",
              {"net_income": ni, "avg_equity": avg_eq},
-             [("net_income", label), ("equity", label)],
+             [("net_income", label)]
+             + [("equity", period) for period in eq_periods],
              note=roe_note, percent=True, averaged=used_e)
         tax, pretax = val("tax_expense"), val("pretax_income")
-        interest = val("interest_expense") or val("finance_expense")
+        interest = val("interest_expense")
+        interest_source = "interest_expense"
+        if interest is None:
+            interest = val("finance_expense")
+            interest_source = ("finance_expense" if interest is not None
+                               else "none")
         roic_note = ""
         nopat = None
         if pretax is not None:
@@ -183,36 +184,59 @@ def compute_ratios(table: StatementTable,
              ratio(tl, eq), "total_liabilities / equity",
              {"total_liabilities": tl, "equity": eq},
              [("total_liabilities", label), ("equity", label)])
+        coverage, coverage_note = None, ""
+        if interest is not None and interest < 0:
+            coverage_note = "net interest income — coverage not meaningful"
+        else:
+            coverage = ratio(op, interest)
+            if interest_source == "finance_expense":
+                coverage_note = ("uses finance_expense when interest_expense "
+                                 "is unmapped")
+        coverage_pairs = [("operating_profit", label)]
+        if interest_source != "none":
+            coverage_pairs.append((interest_source, label))
         emit("interest_coverage", "Interest coverage", "leverage",
-             ratio(op, interest), "operating_profit / interest_expense",
-             {"operating_profit": op, "interest_expense": interest},
-             [("operating_profit", label), ("interest_expense", label)],
-             note="uses finance_expense when interest_expense is unmapped")
+             coverage, "operating_profit / interest_expense",
+             {"operating_profit": op, "interest_expense": interest,
+              "interest_source": interest_source},
+             coverage_pairs, note=coverage_note)
         # efficiency ----------------------------------------------------------
-        avg_rec, used_r = _avg(table, "receivables", label, prior, use_avg)
+        avg_rec, rec_periods = _avg(table, "receivables", label, prior,
+                                    use_avg)
+        used_r = len(rec_periods) > 1
+        rec_pairs = ([("revenue", label)]
+                     + [("receivables", period) for period in rec_periods])
+        rec_note = "average balance" if used_r else "period-end balance"
         rec_turn = ratio(revenue, avg_rec)
         emit("receivable_turnover", "Receivables turnover", "efficiency",
              rec_turn, "revenue / avg(receivables)",
              {"revenue": revenue, "avg_receivables": avg_rec},
-             [("revenue", label), ("receivables", label)], averaged=used_r)
+             rec_pairs, note=rec_note, averaged=used_r)
         emit("receivable_days", "Days sales outstanding", "efficiency",
              None if rec_turn in (None, 0) else 365.0 / rec_turn,
              "365 / receivables_turnover", {"receivable_turnover": rec_turn},
-             [("revenue", label), ("receivables", label)], averaged=used_r)
-        avg_inv, used_i = _avg(table, "inventory", label, prior, use_avg)
+             rec_pairs, note=rec_note, averaged=used_r)
+        avg_inv, inv_periods = _avg(table, "inventory", label, prior, use_avg)
+        used_i = len(inv_periods) > 1
+        inv_pairs = ([("cogs", label)]
+                     + [("inventory", period) for period in inv_periods])
+        inv_note = "average balance" if used_i else "period-end balance"
         inv_turn = ratio(cogs, avg_inv)
         emit("inventory_turnover", "Inventory turnover", "efficiency",
              inv_turn, "cogs / avg(inventory)",
              {"cogs": cogs, "avg_inventory": avg_inv},
-             [("cogs", label), ("inventory", label)], averaged=used_i)
+             inv_pairs, note=inv_note, averaged=used_i)
         emit("inventory_days", "Days inventory", "efficiency",
              None if inv_turn in (None, 0) else 365.0 / inv_turn,
              "365 / inventory_turnover", {"inventory_turnover": inv_turn},
-             [("cogs", label), ("inventory", label)], averaged=used_i)
+             inv_pairs, note=inv_note, averaged=used_i)
         emit("asset_turnover", "Asset turnover", "efficiency",
              ratio(revenue, avg_ta), "revenue / avg(total_assets)",
              {"revenue": revenue, "avg_total_assets": avg_ta},
-             [("revenue", label), ("total_assets", label)], averaged=used_a)
+             [("revenue", label)]
+             + [("total_assets", period) for period in ta_periods],
+             note="average balance" if used_a else "period-end balance",
+             averaged=used_a)
         # cash quality --------------------------------------------------------
         ocf = val("ocf")
         capex_raw = val("capex")
@@ -228,7 +252,9 @@ def compute_ratios(table: StatementTable,
         emit("accruals_ratio", "Accruals / assets", "cash",
              ratio(accruals, avg_ta), "(net_income − ocf) / avg(total_assets)",
              {"accruals": accruals, "avg_total_assets": avg_ta},
-             [("net_income", label), ("ocf", label), ("total_assets", label)],
+             [("net_income", label), ("ocf", label)]
+             + [("total_assets", period) for period in ta_periods],
+             note="average balance" if used_a else "period-end balance",
              percent=True, averaged=used_a)
         emit("capex_intensity", "Capex / revenue", "cash",
              ratio(capex, abs(revenue) if revenue is not None else None),

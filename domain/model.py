@@ -65,9 +65,27 @@ class Period:
     def sort_key(self) -> Tuple[int, int]:
         return (self.year, self.quarter if self.quarter else 5)
 
+    @property
+    def end_position(self) -> float:
+        """Calendar end of the period in years (2023Q1 -> 2023.25,
+        2023Q4 and FY2023 both -> 2024.0). Used for annualizing CAGR."""
+        months = self.quarter * 3 if self.quarter else 12
+        return self.year + months / 12.0
+
     def to_dict(self) -> Dict[str, Any]:
         return {"raw": self.raw, "year": self.year, "quarter": self.quarter,
                 "label": self.label}
+
+
+def periods_adjacent(prev: Period, cur: Period) -> bool:
+    """True when cur is a comparable neighbour of prev: the same quarter one
+    year later, or the next quarter inside the same year. A FY next to a
+    quarter of the same year is annual-vs-quarter, so never comparable."""
+    if prev.quarter == cur.quarter and cur.year - prev.year == 1:
+        return True
+    if prev.quarter > 0 and cur.quarter > 0 and cur.year == prev.year:
+        return cur.quarter - prev.quarter == 1
+    return False
 
 
 _PERIOD_PATTERNS = [
@@ -234,7 +252,7 @@ class RatioValue:
     period: str
     value: Optional[float]
     formula: str
-    inputs: Dict[str, Optional[float]] = field(default_factory=dict)
+    inputs: Dict[str, Any] = field(default_factory=dict)
     status: str = "measured"   # measured | estimated | unavailable
     note: str = ""
     percent: bool = False

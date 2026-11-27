@@ -11,16 +11,19 @@ from __future__ import annotations
 import json
 import mimetypes
 import threading
+import traceback
 import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List
+from urllib.parse import parse_qs
 
 import provider
 from domain import ai as ai_module
 from domain import brief as brief_module
 from domain.clean import build_table
+from domain.crosscheck import run_crosschecks
 from domain.dupont import decompose
 from domain.ingest import FIELDS, IngestError
 from domain.model import merged_config
@@ -33,6 +36,8 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 FIXTURES = ROOT / "fixtures"
 MAX_BODY = 25 * 1024 * 1024
+MAX_CONCURRENT_JOBS = 2   # a job may issue N sequential 90s provider calls
+MAX_JOBS_KEPT = 30        # finished job history retained for the UI
 
 STATE_LOCK = threading.Lock()
 DATASETS: Dict[str, Dict[str, Any]] = {}
@@ -51,6 +56,33 @@ def _now() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _as_dict(value: Any, field: str) -> Dict[str, Any]:
+    """Coerce an optional JSON object field; reject truthy non-objects so a
+    string can never reach code that calls .get() / .items()."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ApiError(400, "bad_type",
+                       "%s must be an object, got %s." % (field, type(value).__name__),
+                       "")
+    return value
+
+
+def _log_internal() -> str:
+    """Log the full stack server-side and return a short ref for the client.
+    The exception text itself never crosses the wire (it can carry paths)."""
+    ref = uuid.uuid4().hex[:8]
+    print("[%s] internal error (ref: %s)" % (_now(), ref))
+    traceback.print_exc()
+    return ref
+
+
+def _internal_payload(ref: str) -> Dict[str, Any]:
+    return {"error": {"code": "internal",
+                      "message": "internal error (ref: %s)" % ref,
+                      "hint": ""}}
+
+
 def _dataset(dataset_id: Any) -> Dict[str, Any]:
     with STATE_LOCK:
         ds = DATASETS.get(str(dataset_id or ""))
@@ -64,7 +96,18 @@ def fixture_manifest() -> List[Dict[str, Any]]:
     path = FIXTURES / "index.json"
     if not path.exists():
         return []
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ApiError(500, "fixture_manifest_broken",
+                       "fixtures/index.json is unreadable or not valid JSON: %s"
+                       % type(exc).__name__,
+                       "Restore the bundled fixtures/index.json and reload.")
+    if not isinstance(manifest, list):
+        raise ApiError(500, "fixture_manifest_broken",
+                       "fixtures/index.json must be a JSON list.",
+                       "Restore the bundled fixtures/index.json and reload.")
+    return manifest
 
 
 def load_fixture(fixture_id: str) -> Dict[str, Any]:
@@ -81,7 +124,7 @@ def _analyze(ds: Dict[str, Any]) -> None:
     cfg = ds["config"]
     ds["ratios"] = compute_ratios(table, cfg)
     ds["ratio_families"] = by_family(ds["ratios"])
-    ds["dupont"] = decompose(table)
+    ds["dupont"] = decompose(table, cfg)
     ds["trends"] = trend_block(table)
     ds["common"] = common_size(table)
     ds["flags"] = [f.to_dict() for f in evaluate_flags(table, cfg)]
@@ -103,7 +146,7 @@ def handle_ingest(body: Dict[str, Any]) -> Dict[str, Any]:
             raise ApiError(413, "too_large", "File exceeds the 25MB limit.",
                            "Trim the export to the statement rows.")
     user_map = body.get("user_map") if isinstance(body.get("user_map"), dict) else None
-    cfg = merged_config(body.get("config"))
+    cfg = merged_config(_as_dict(body.get("config"), "config"))
     try:
         table, report = build_table(content, str(body.get("preset") or "auto"),
                                     user_map, cfg)
@@ -135,12 +178,20 @@ def handle_ingest(body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_remap(body: Dict[str, Any]) -> Dict[str, Any]:
-    """Re-ingest the stored content with a user-adjusted column mapping."""
+    """Re-ingest the stored content with a user-adjusted column mapping.
+
+    A remap without an explicit config must keep the cleaning settings the
+    dataset was imported with; silently falling back to defaults would make
+    the same data produce different conclusions.
+    """
     ds = _dataset(body.get("dataset_id"))
-    return handle_ingest({"content": ds["content"], "name": ds["name"],
-                          "user_map": body.get("user_map"),
-                          "preset": body.get("preset") or "auto",
-                          "config": body.get("config")})
+    config = body.get("config") or ds["config"]
+    result = handle_ingest({"content": ds["content"], "name": ds["name"],
+                            "user_map": body.get("user_map"),
+                            "preset": body.get("preset") or "auto",
+                            "config": config})
+    result["config"] = merged_config(_as_dict(config, "config"))
+    return result
 
 
 def handle_ratios(body: Dict[str, Any]) -> Dict[str, Any]:
@@ -170,7 +221,8 @@ def handle_flags(body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def handle_validate(body: Dict[str, Any]) -> Dict[str, Any]:
-    return provider.validate_key(body.get("provider_config") or {})
+    return provider.validate_key(
+        _as_dict(body.get("provider_config"), "provider_config"))
 
 
 def _bundle(ds: Dict[str, Any]) -> Dict[str, Any]:
@@ -182,8 +234,8 @@ def _bundle(ds: Dict[str, Any]) -> Dict[str, Any]:
 def handle_interpret(body: Dict[str, Any]) -> Dict[str, Any]:
     ds = _dataset(body.get("dataset_id"))
     try:
-        result = ai_module.interpret(body.get("provider_config") or {},
-                                     _bundle(ds))
+        result = ai_module.interpret(
+            _as_dict(body.get("provider_config"), "provider_config"), _bundle(ds))
     except provider.ProviderError as exc:
         raise ApiError(502, exc.code, str(exc), exc.hint)
     with STATE_LOCK:
@@ -193,12 +245,19 @@ def handle_interpret(body: Dict[str, Any]) -> Dict[str, Any]:
 
 def _run_flags_job(job_id: str, config: Dict[str, Any],
                    ds: Dict[str, Any]) -> None:
-    job = JOBS[job_id]
+    job = JOBS.get(job_id)
+    if job is None:  # evicted from JOBS before the thread got scheduled
+        return
     try:
         targets = [f for f in ds["flags"]
                    if f["confidence"] != "not-evaluable"]
         with STATE_LOCK:
             job.update(total=len(targets), status="running", updated=_now())
+            # The previous run's explanations are only discarded once this
+            # job actually starts — never at POST time, where a rejected
+            # request would still have wiped them.
+            ds["flag_explanations"] = []
+            ds["flag_job_id"] = job_id
         if not targets:
             with STATE_LOCK:
                 job.update(status="done", message="No evaluable flags.",
@@ -214,6 +273,11 @@ def _run_flags_job(job_id: str, config: Dict[str, Any],
                 return
             row = ai_module.explain_flag(config, flag)
             with STATE_LOCK:
+                if job.get("cancel"):  # cancelled while the provider call ran
+                    job.update(status="cancelled", updated=_now(),
+                               message="Cancelled after %d of %d flags."
+                                       % (done, len(targets)))
+                    return
                 usage = row.pop("usage", None)
                 if usage:
                     job["usage"]["prompt_tokens"] += usage.get("prompt_tokens", 0)
@@ -231,22 +295,41 @@ def _run_flags_job(job_id: str, config: Dict[str, Any],
             job.update(status="error", updated=_now(), message=str(exc),
                        error={"code": exc.code, "message": str(exc),
                               "hint": exc.hint})
-    except Exception as exc:  # defensive: job threads must never die silently
+    except Exception:  # defensive: job threads must never die silently
+        ref = _log_internal()
         with STATE_LOCK:
-            job.update(status="error", updated=_now(), message=str(exc)[:300],
-                       error={"code": "internal", "message": str(exc)[:300],
+            job.update(status="error", updated=_now(),
+                       message="internal error (ref: %s)" % ref,
+                       error={"code": "internal",
+                              "message": "internal error (ref: %s)" % ref,
                               "hint": ""})
+
+
+def _trim_jobs_locked() -> None:
+    """Drop the least recently touched jobs beyond MAX_JOBS_KEPT. A job that
+    still holds a slot is cancelled, never deleted out from under its thread."""
+    overflow = len(JOBS) - MAX_JOBS_KEPT
+    if overflow <= 0:
+        return
+    ordered = sorted(JOBS.values(),
+                     key=lambda j: (j.get("updated") or j.get("created") or "",
+                                    j.get("created") or ""))
+    for job in ordered[:overflow]:
+        if job.get("status") in ("running", "queued"):
+            job["cancel"] = True
+            job.update(status="cancelled", updated=_now(),
+                       message="Cancelled: job history limit reached.")
+        else:
+            JOBS.pop(job["id"], None)
 
 
 def handle_ai_flags(body: Dict[str, Any]) -> Dict[str, Any]:
     ds = _dataset(body.get("dataset_id"))
-    config = body.get("provider_config") or {}
+    config = _as_dict(body.get("provider_config"), "provider_config")
     try:
         resolved = provider.resolve_config(config)
     except provider.ProviderError as exc:
         raise ApiError(400, exc.code, str(exc), exc.hint)
-    with STATE_LOCK:
-        ds["flag_explanations"] = []
     job_id = uuid.uuid4().hex[:10]
     job = {"id": job_id, "kind": "flag_walkthrough", "status": "queued",
            "progress": 0, "total": None, "created": _now(), "updated": _now(),
@@ -254,11 +337,24 @@ def handle_ai_flags(body: Dict[str, Any]) -> Dict[str, Any]:
            "message": "", "cancel": False, "results": [],
            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0}}
     with STATE_LOCK:
+        # One walkthrough per dataset at a time: a second one would clear the
+        # first one's explanations and pay the provider twice over.
+        for existing in JOBS.values():
+            if (existing.get("dataset_id") == ds["id"]
+                    and existing.get("status") in ("running", "queued")):
+                raise ApiError(409, "job_in_progress",
+                               "An AI flag job is already running for this "
+                               "dataset.",
+                               "Wait for it to finish or cancel it, then retry.")
+        active = sum(1 for j in JOBS.values()
+                     if j.get("status") in ("running", "queued"))
+        if active >= MAX_CONCURRENT_JOBS:
+            raise ApiError(429, "too_many_jobs",
+                           "At most %d AI jobs may run at once."
+                           % MAX_CONCURRENT_JOBS,
+                           "Wait for a running job to finish, then retry.")
         JOBS[job_id] = job
-        if len(JOBS) > 30:
-            for old_id in sorted(JOBS, key=lambda j: JOBS[j]["created"])[:len(JOBS) - 30]:
-                if JOBS[old_id]["status"] not in ("running", "queued"):
-                    del JOBS[old_id]
+        _trim_jobs_locked()
     thread = threading.Thread(target=_run_flags_job,
                               args=(job_id, config, ds), daemon=True)
     thread.start()
@@ -382,6 +478,19 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/datasets/"):
                 dataset_id = path.split("/")[3]
                 return self._send_json(handle_get_dataset(dataset_id))
+            if path == "/api/crosscheck":
+                query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path
+                                 else "")
+                dataset_id = str((query.get("dataset_id") or [""])[0])
+                with STATE_LOCK:
+                    ds = DATASETS.get(dataset_id)
+                if ds is None:
+                    raise ApiError(404, "dataset_gone", "Dataset no longer in "
+                                   "memory (it may have been evicted by newer "
+                                   "imports, or the server restarted).",
+                                   "Re-import the file or reload a sample.")
+                return self._send_json(run_crosschecks(
+                    ds["table"], ds.get("report"), ds.get("config")))
             if path == "/api/jobs":
                 with STATE_LOCK:
                     jobs = [_job_public(j) for j in
@@ -401,6 +510,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send_error_json(exc)
         except (BrokenPipeError, ConnectionAbortedError):
             pass
+        except Exception:  # defensive top-level guard: never drop the socket
+            ref = _log_internal()
+            try:
+                self._send_json(_internal_payload(ref), 500)
+            except (BrokenPipeError, ConnectionAbortedError):
+                pass
 
     def do_POST(self):
         path = self.path.split("?")[0]
@@ -439,10 +554,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send_error_json(exc)
         except (BrokenPipeError, ConnectionAbortedError):
             pass
-        except Exception as exc:  # defensive top-level guard
-            self._send_json({"error": {"code": "internal",
-                                       "message": str(exc)[:300],
-                                       "hint": "See server console."}}, 500)
+        except Exception:  # defensive top-level guard: never drop the socket
+            ref = _log_internal()
+            try:
+                self._send_json(_internal_payload(ref), 500)
+            except (BrokenPipeError, ConnectionAbortedError):
+                pass
 
     def _serve_static(self, path: str) -> None:
         if path in ("/", "/index.html"):

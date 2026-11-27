@@ -5,39 +5,49 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from .model import FIELDS, StatementTable
+from .model import FIELDS, StatementTable, periods_adjacent
 
 
 def growth_series(table: StatementTable, fieldname: str) -> List[Dict[str, Any]]:
-    labels = table.period_labels
     out: List[Dict[str, Any]] = []
-    for prev_label, label in zip(labels, labels[1:]):
-        prev, cur = table.get(fieldname, prev_label), table.get(fieldname, label)
+    for prev_period, period in zip(table.periods, table.periods[1:]):
+        # Only compare genuinely adjacent periods: a FY placed next to a
+        # quarter of the same year is annual-vs-quarter, not period-over-period.
+        if not periods_adjacent(prev_period, period):
+            continue
+        prev = table.get(fieldname, prev_period.label)
+        cur = table.get(fieldname, period.label)
         growth = None
         if prev is not None and cur is not None and abs(prev) > 1e-9:
             growth = (cur - prev) / abs(prev) * 100.0
-        out.append({"from": prev_label, "to": label, "growth_pct": growth,
-                    "from_value": prev, "to_value": cur})
+        out.append({"from": prev_period.label, "to": period.label,
+                    "growth_pct": growth, "from_value": prev, "to_value": cur})
     return out
 
 
 def cagr(table: StatementTable, fieldname: str) -> Optional[Dict[str, Any]]:
-    labels = table.period_labels
-    series = [(label, table.get(fieldname, label)) for label in labels
-              if table.get(fieldname, label) is not None]
+    series = [(period, table.get(fieldname, period.label))
+              for period in table.periods
+              if table.get(fieldname, period.label) is not None]
     if len(series) < 2:
         return None
-    (first_label, first), (last_label, last) = series[0], series[-1]
+    (first_period, first), (last_period, last) = series[0], series[-1]
+    first_label, last_label = first_period.label, last_period.label
     if first <= 0 or last <= 0:
         return {"from": first_label, "to": last_label, "cagr_pct": None,
                 "note": "CAGR needs positive endpoints; sign change present"}
-    first_year = table.periods[labels.index(first_label)].year
-    last_year = table.periods[labels.index(last_label)].year
-    intervals = max(1, last_year - first_year)
-    value = ((last / first) ** (1.0 / intervals) - 1.0) * 100.0
+    if (first_period.quarter == 0) != (last_period.quarter == 0):
+        return {"from": first_label, "to": last_label, "cagr_pct": None,
+                "note": "endpoints mix annual and quarterly periods — "
+                        "CAGR not meaningful"}
+    years = last_period.end_position - first_period.end_position
+    if years <= 0:
+        return {"from": first_label, "to": last_label, "cagr_pct": None,
+                "note": "CAGR needs endpoints with a positive time span"}
+    value = ((last / first) ** (1.0 / years) - 1.0) * 100.0
     return {"from": first_label, "to": last_label, "cagr_pct": value,
-            "intervals": intervals,
-            "note": "n = %d year interval(s), not data-point count" % intervals}
+            "intervals": years,
+            "note": "n = %g year interval(s), not data-point count" % years}
 
 
 def trend_block(table: StatementTable) -> Dict[str, Any]:

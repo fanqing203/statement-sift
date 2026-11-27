@@ -7,9 +7,11 @@ deterministic offline template. The flag walkthrough runs per-flag as a
 resumable server-side job (like a code review, one finding at a time)."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import provider
+
+from .model import parse_period
 
 SUMMARY_SYSTEM = (
     "You are a careful financial-statement analyst. Use ONLY the numbers "
@@ -34,6 +36,16 @@ def estimate_tokens(text: str) -> int:
     return max(1, len(text) // 3)
 
 
+def _period_sort_key(label: str) -> Tuple[int, int]:
+    """Chronological order, not string order: '2024Q1' must never outrank the
+    '2024' full year (string-wise '2024' < '2024Q1'). A full year sorts after
+    its quarters, matching Period.sort_key."""
+    period = parse_period(str(label))
+    if period is None:
+        return (-1, -1)
+    return period.sort_key
+
+
 def build_summary_input(bundle: Dict[str, Any]) -> str:
     lines: List[str] = ["Computed statement analysis for %s:" %
                         bundle.get("name", "the company")]
@@ -45,8 +57,12 @@ def build_summary_input(bundle: Dict[str, Any]) -> str:
                      "; ".join(quality.get("warnings") or []) or "none"))
     for family, rows in (bundle.get("ratios") or {}).items():
         for row in rows:
-            latest = sorted(row["periods"].items())[-1] if row["periods"] else None
-            if latest and latest[1]["value"] is not None:
+            if not row["periods"]:
+                continue
+            latest_label = max(row["periods"],
+                               key=_period_sort_key)
+            latest = (latest_label, row["periods"][latest_label])
+            if latest[1]["value"] is not None:
                 value = latest[1]["value"]
                 shown = "%.1f%%" % (value * 100) if row["percent"] else "%.2f" % value
                 lines.append("- %s [%s] %s = %s (%s)" % (

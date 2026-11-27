@@ -45,6 +45,41 @@ PRESETS: Dict[str, Dict[str, str]] = {
 }
 
 TIMEOUT_SECONDS = 90
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024  # a chat completion is never this big
+_READ_CHUNK = 64 * 1024
+
+
+def _response_too_large(limit: int) -> ProviderError:
+    return ProviderError("response_too_large",
+                         "Provider response exceeded %d bytes; read aborted."
+                         % limit,
+                         "Check that the base URL points at a normal "
+                         "chat-completions endpoint.")
+
+
+def _read_limited(response, limit: int = MAX_RESPONSE_BYTES) -> bytes:
+    """Read a response body with a hard ceiling, honouring Content-Length
+    up front and aborting chunked/unknown-length bodies once the running
+    total passes the limit."""
+    declared = response.headers.get("Content-Length")
+    if declared is not None:
+        try:
+            declared_len = int(declared)
+        except (TypeError, ValueError):
+            declared_len = None
+        if declared_len is not None and declared_len > limit:
+            raise _response_too_large(limit)
+    chunks = []
+    total = 0
+    while True:
+        chunk = response.read(_READ_CHUNK)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise _response_too_large(limit)
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -115,17 +150,18 @@ def _post(url: str, headers: Dict[str, str], body: Dict[str, Any],
         request.add_header(name, value)
     try:
         with _OPENER.open(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8", "replace"))
+            return json.loads(
+                _read_limited(response).decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             raise ProviderError("redirect_refused",
                                 "端点返回了重定向，已拒绝以防止密钥外泄。请检查 base_url 是否正确。")
         detail = ""
         try:
-            raw = exc.read().decode("utf-8", "replace")[:400]
+            raw = _read_limited(exc, limit=64 * 1024).decode("utf-8", "replace")[:400]
             detail = json.loads(raw).get("error", {}).get("message", "") or raw
         except Exception:
-            pass
+            detail = ""
         if exc.code in (401, 403):
             raise ProviderError("invalid_key", "The provider rejected the API key.",
                                 "Re-check the key, its permissions, and whether "

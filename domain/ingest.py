@@ -14,6 +14,7 @@ import io
 import json
 import re
 import unicodedata
+from itertools import combinations
 from typing import Any, Dict, List, Optional, Tuple
 
 from .model import FIELDS, parse_period
@@ -77,6 +78,31 @@ SYNONYMS: Dict[str, List[str]] = {
 # letting the broad label win would silently understate gross margin.
 BROAD_SYNONYMS: Dict[str, List[str]] = {
     "cogs": ["营业总成本", "营业成本合计", "总成本"],
+}
+
+# "Total" vs "attributable to the parent" variants both map to one canonical
+# field, so a column-level total and a parent-level total can otherwise be
+# conflated without a word of warning. When both forms appear, ingest reports
+# which one the mapping actually used.
+CALIBER_GROUPS: Dict[str, Dict[str, Any]] = {
+    "net_income": {
+        "total": ["净利润", "net income", "net profit", "profit for the year",
+                  "net earnings"],
+        "parent": ["归母净利润", "归属于母公司股东的净利润",
+                   "归属于母公司所有者的净利润",
+                   "net income attributable to parent",
+                   "net profit attributable to parent",
+                   "net income attributable to shareholders"],
+        "zh_total": "净利润", "zh_parent": "归母净利润",
+    },
+    "equity": {
+        "total": ["所有者权益合计", "股东权益合计", "所有者权益", "equity",
+                  "shareholders equity", "stockholders equity", "total equity"],
+        "parent": ["归属于母公司股东权益",
+                   "equity attributable to parent",
+                   "equity attributable to owners of the parent"],
+        "zh_total": "所有者权益合计", "zh_parent": "归属于母公司股东权益",
+    },
 }
 
 PERIOD_HEADERS = ["报告期", "报表日期", "报告日期", "日期", "期间", "年度", "period",
@@ -200,9 +226,88 @@ def parse_grid(content: str) -> Tuple[List[List[str]], str]:
     if not grid:
         raise IngestError("empty_input", "No non-empty rows found.",
                           "The export contains no data rows.")
-    width = max(len(row) for row in grid)
-    grid = [row + [""] * (width - len(row)) for row in grid]
+    # Rows are deliberately left ragged: the header width is the reference and
+    # _repair_row_widths() reconciles the rest. Padding everything to the
+    # widest row up front would hide exactly the unquoted-thousands damage
+    # this repair exists to undo.
     return grid, {"\t": "tab", ";": ";", ",": ","}[delimiter]
+
+
+# Unquoted thousands ("1,200") arrive as two CSV fields, so a data row can be
+# wider than the header. Merge surplus fragments back only when the merged
+# text is a well-formed comma-grouped number; anything else is marked
+# malformed so a wrong number can never be emitted silently.
+ROW_WIDTH_MARKER = "列数与表头不符"
+_COMMA_NUMBER_RE = re.compile(r"^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
+
+
+def _apply_boundaries(cells: List[str], chosen: Tuple[int, ...]
+                      ) -> Optional[List[str]]:
+    """Merge cell i with i+1 wherever boundary i is chosen. Every run of
+    merged cells must form a well-formed comma-grouped number."""
+    chosen_set = set(chosen)
+    out: List[str] = []
+    current = cells[0]
+    merged_group = False
+    for i in range(1, len(cells)):
+        if (i - 1) in chosen_set:
+            current = current + "," + cells[i]
+            merged_group = True
+        else:
+            if merged_group and not _COMMA_NUMBER_RE.match(current):
+                return None
+            out.append(current)
+            current = cells[i]
+            merged_group = False
+    if merged_group and not _COMMA_NUMBER_RE.match(current):
+        return None
+    out.append(current)
+    return out
+
+
+def _merge_surplus(cells: List[str], width: int) -> Optional[List[str]]:
+    """Find a merge that reduces the row to the header width. Combinations are
+    tried leftmost-first, so the earliest plausible thousands boundary wins."""
+    surplus = len(cells) - width
+    if surplus <= 0 or surplus > 8 or len(cells) > 40:
+        return None
+    for chosen in combinations(range(len(cells) - 1), surplus):
+        merged = _apply_boundaries(cells, chosen)
+        if merged is not None and len(merged) == width:
+            return merged
+    return None
+
+
+def _repair_row_widths(grid: List[List[str]], strict_commas: bool
+                       ) -> List[List[str]]:
+    """Reconcile every row to the header width.
+
+    strict_commas=True (comma-delimited CSV): surplus cells are merged back
+    when they form comma-grouped numbers; otherwise the whole row is replaced
+    by a malformed marker so no value from it can be read as data.
+    Trailing empty cells (an export's dangling delimiter) are dropped first.
+    """
+    if not grid:
+        return grid
+    header = list(grid[0])
+    while len(header) > 1 and not header[-1].strip():
+        header.pop()  # a dangling delimiter widens the reference column count
+    width = len(header)
+    repaired: List[List[str]] = [header]
+    for row in grid[1:]:
+        row = list(row)
+        while len(row) > width and not row[-1].strip():
+            row.pop()
+        if len(row) > width and strict_commas:
+            merged = _merge_surplus(row, width)
+            if merged is not None:
+                repaired.append(merged)
+                continue
+            marker = "%s(%s)" % (ROW_WIDTH_MARKER, "|".join(row))
+            repaired.append([marker] * width)
+            continue
+        repaired.append((row + [""] * width)[:width])
+    return repaired
 
 
 # --------------------------------------------------- unit hint + orientation
@@ -317,6 +422,33 @@ def map_headers(headers: List[str], preset: str,
     return mapping, period_col, unmapped
 
 
+def detect_caliber_conflicts(headers: List[str],
+                             chosen: Optional[Dict[str, str]] = None
+                             ) -> List[str]:
+    """Warn when a total-basis and a parent-basis column for the same field
+    are both present. `chosen` maps canonical field -> raw header actually
+    mapped, so the notice can name the caliber the numbers really use."""
+    chosen = chosen or {}
+    normalized = [(str(h), normalize_header(h)) for h in headers
+                  if str(h).strip()]
+    warnings: List[str] = []
+    for fieldname, spec in CALIBER_GROUPS.items():
+        total_keys = {normalize_header(x) for x in spec["total"]}
+        parent_keys = {normalize_header(x) for x in spec["parent"]}
+        total_hits = [h for h, norm in normalized if norm in total_keys]
+        parent_hits = [h for h, norm in normalized if norm in parent_keys]
+        if not total_hits or not parent_hits:
+            continue
+        used = chosen.get(fieldname) or total_hits[0]
+        used_is_parent = normalize_header(used) in parent_keys
+        warnings.append(
+            "同时检测到%s与%s，已选用%s口径；%s口径被忽略（实际使用列：%s）"
+            % (spec["zh_total"], spec["zh_parent"],
+               "归母" if used_is_parent else "总额",
+               "总额" if used_is_parent else "归母", used))
+    return warnings
+
+
 def orient_and_map(content: str, preset: str = "auto",
                    user_map: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Full ingest front half. Returns a dict the cleaner consumes:
@@ -327,6 +459,7 @@ def orient_and_map(content: str, preset: str = "auto",
     if not grid:
         raise IngestError("empty_input", "Only a unit banner was found — no "
                           "data rows.", "The export contains no statement rows.")
+    grid = _repair_row_widths(grid, strict_commas=(delimiter == ","))
     grid, transposed, note = detect_orientation(grid, preset)
     headers = grid[0]
     rows = grid[1:]
@@ -354,9 +487,13 @@ def orient_and_map(content: str, preset: str = "auto",
                 if headers[idx].strip() and headers[idx] in unmapped:
                     unmapped.remove(headers[idx])
                 break
+    chosen = {canon: headers[idx] for idx, canon in mapping.items()
+              if idx < len(headers)}
+    caliber_warnings = detect_caliber_conflicts(headers, chosen)
     return {"headers": headers, "rows": rows, "mapping": mapping,
             "period_col": period_col, "unmapped": unmapped,
             "broad_aliases": broad_aliases,
+            "caliber_warnings": caliber_warnings,
             "transposed": transposed, "orientation_note": note,
             "unit_hint": hint, "unit_multiplier": multiplier,
             "delimiter": delimiter, "preset": preset}

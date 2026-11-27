@@ -8,7 +8,8 @@ const $ = (id) => document.getElementById(id);
 const state = {
   datasetId: null, name: null, report: null, table: null,
   fieldLabels: {}, ratios: null, dupont: null, trends: null,
-  flags: null, record: null, flagExplanations: {},
+  flags: null, crosscheck: null, record: null, flagExplanations: {},
+  sourceEncoding: null, // how the last uploaded file was decoded (utf-8 | gbk)
   usage: { calls: 0, prompt: 0, completion: 0 },
   jobTimer: null,
   pendingJobId: null, // job id from POST /api/ai/flags, claimed even if it is
@@ -74,6 +75,19 @@ function fmtNum(value, percent) {
   if (percent) return (value * 100).toFixed(1) + "%";
   if (Math.abs(value) >= 1e6) return Math.round(value).toLocaleString();
   return value.toFixed(2);
+}
+
+function decodeBuffer(buf) {
+  // Mainland-Windows exports are often GBK/GB18030. Decode as UTF-8 first;
+  // only when it produces replacement characters try GBK, and only trust the
+  // GBK result if it is clean. Unsupported 'gbk' (old browsers) falls back.
+  let text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+  if (!text.includes('�')) return { text, encoding: 'utf-8' };
+  try {
+    const gbk = new TextDecoder('gbk').decode(buf);
+    if (!gbk.includes('�')) return { text: gbk, encoding: 'gbk' };
+  } catch (e) { /* browser without gbk support: keep the utf-8 read */ }
+  return { text, encoding: 'utf-8' };
 }
 
 function download(filename, text, mime) {
@@ -179,6 +193,7 @@ async function loadFixtures() {
 
 async function ingest(payload) {
   banner(null);
+  state.sourceEncoding = payload.encoding || null;
   try {
     const data = await api("/api/ingest", payload);
     adoptDataset(data);
@@ -197,6 +212,8 @@ function adoptDataset(data) {
   state.table = data.table;
   state.fieldLabels = data.field_labels || {};
   state.flagExplanations = {};
+  state.crosscheck = null;
+  renderCrosschecks(); // clear the previous dataset's tie-out immediately
   (data.flag_explanations || []).forEach((row) => {
     if (row && row.id) state.flagExplanations[row.id] = row.text;
   });
@@ -242,13 +259,33 @@ async function refreshAnalysis(datasetId) {
     }
     return data;
   });
-  let ratios, dupont, trends, flags;
+  // /api/crosscheck is read-only and therefore GET; the generic api() helper
+  // only speaks POST. The tie-out is additive: if it fails, the rest of the
+  // ledger still renders and the section says so instead of blanking the page.
+  const crosscheckRequest = fetch("/api/crosscheck?dataset_id=" +
+    encodeURIComponent(datasetId))
+    .then(async (response) => {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || (data && data.error)) {
+        throw (data && data.error) || { message: "HTTP " + response.status };
+      }
+      if (state.datasetId !== datasetId) {
+        throw { code: "stale", message: "Dataset changed mid-request." };
+      }
+      return data;
+    })
+    .catch((err) => {
+      console.error("Cross-check request failed:", err);
+      return null;
+    });
+  let ratios, dupont, trends, flags, crosscheck;
   try {
-    [ratios, dupont, trends, flags] = await Promise.all([
+    [ratios, dupont, trends, flags, crosscheck] = await Promise.all([
       request("/api/ratios"),
       request("/api/dupont"),
       request("/api/trends"),
       request("/api/flags"),
+      crosscheckRequest,
     ]);
   } catch (err) {
     if (gen !== analysisGen) return; // superseded by a newer dataset — drop it
@@ -262,10 +299,12 @@ async function refreshAnalysis(datasetId) {
   state.dupont = dupont;
   state.trends = trends;
   state.flags = flags;
+  state.crosscheck = crosscheck;
   renderRatios();
   renderDupont();
   renderTrends();
   renderFlags();
+  renderCrosschecks();
 }
 
 function renderQuality(report, synthetic) {
@@ -281,6 +320,10 @@ function renderQuality(report, synthetic) {
     html += '<p class="quality-line">' + Object.entries(counts)
       .map(([k, v]) => '<span class="action-chip">' + esc(k) + "×" + v + "</span>")
       .join("") + "</p>";
+  }
+  if (state.sourceEncoding === "gbk") {
+    html += '<p class="quality-line">已按 GBK 解码（GB18030 兼容）— decoded as ' +
+      "GBK because the UTF-8 read produced replacement characters.</p>";
   }
   (report.warnings || []).forEach((w) => {
     html += '<p class="quality-line quality-warn">⚠ ' + esc(w) + "</p>";
@@ -321,7 +364,10 @@ function renderMapping(report) {
 async function applyRemap() {
   const userMap = {};
   document.querySelectorAll("#mapping-grid select").forEach((select) => {
-    if (select.value) userMap[select.dataset.raw] = select.value;
+    // Send every row, including "": the backend treats an explicit empty
+    // string as "force-unmap". Omitting the key would leave the previous
+    // auto-mapping in place, so picking (ignore) would silently do nothing.
+    userMap[select.dataset.raw] = select.value;
   });
   try {
     const data = await api("/api/remap", {
@@ -512,6 +558,91 @@ function renderCommonSize(boxId, rows, periods) {
       "%</span></div>";
   });
   box.innerHTML = html || '<p class="muted small">no rows</p>';
+}
+
+/* ------------------------------------------------------------- crosscheck
+   The section is built here rather than in index.html so the tie-out panel
+   slots in right after trends without touching the existing layout. */
+function ensureCrosscheckSection() {
+  if ($("sec-crosscheck")) return;
+  const anchor = $("sec-trends");
+  if (!anchor || !anchor.parentNode) return;
+  const section = document.createElement("section");
+  section.className = "section";
+  section.id = "sec-crosscheck";
+  section.innerHTML =
+    '<div class="section-head"><span class="section-num">XC</span>' +
+    "<h2>勾稽校验 Cross-checks</h2></div>" +
+    '<p class="section-lede">三表恒等式：资产 = 负债 + 权益、净利润桥、未分配利润' +
+    "滚动、现金桥、税费/利息/存货量级。缺数据或涉及恒等式补全的字段只给 " +
+    "REVIEW — 绝不把“无法验证”伪装成 PASS 或 FAIL。</p>" +
+    '<div id="crosscheck-verdict"></div>' +
+    '<details class="card" id="crosscheck-details">' +
+    '<summary class="card-title" style="cursor:pointer">校验明细 · 7 项</summary>' +
+    '<div id="crosscheck-body"></div></details>';
+  anchor.parentNode.insertBefore(section, anchor.nextSibling);
+}
+
+function crosscheckBadge(status) {
+  const map = {
+    pass: ["PASS", "color:var(--ledger);border-color:var(--ledger)"],
+    fail: ["FAIL", "color:var(--flag);border-color:var(--flag);" +
+      "background:var(--flag-soft)"],
+    review: ["REVIEW", "color:var(--imputed);border-color:var(--imputed);" +
+      "background:var(--imputed-soft)"],
+    skip: ["SKIP", "color:var(--muted);border-color:var(--rule)"],
+  };
+  const entry = map[status] || map.skip;
+  return '<span class="stamp" style="' + entry[1] + ';transform:none">' +
+    entry[0] + "</span>";
+}
+
+function renderCrosschecks() {
+  ensureCrosscheckSection();
+  const verdict = $("crosscheck-verdict");
+  if (!verdict) return;
+  const body = $("crosscheck-body");
+  const data = state.crosscheck;
+  if (!data) {
+    verdict.innerHTML = '<p class="muted small">' +
+      (state.datasetId ? "勾稽校验加载中…" : "导入报表后显示勾稽校验结果。") +
+      "</p>";
+    if (body) body.innerHTML = "";
+    return;
+  }
+  const verdictStyles = {
+    attention: ["ATTENTION", "color:var(--flag);border-color:var(--flag);" +
+      "background:var(--flag-soft)"],
+    insufficient: ["INSUFFICIENT", "color:var(--imputed);" +
+      "border-color:var(--imputed);background:var(--imputed-soft)"],
+    pass: ["PASS", "color:var(--ledger);border-color:var(--ledger)"],
+  };
+  const v = verdictStyles[data.verdict] || verdictStyles.insufficient;
+  const s = data.summary || {};
+  verdict.innerHTML = '<p class="quality-line" style="margin:8px 0">' +
+    '<span class="stamp" style="' + v[1] + ';transform:none">' + v[0] +
+    "</span> " + esc(data.verdict_reason || "") + "</p>" +
+    '<p class="muted small">PASS ' + (s.pass || 0) + " · FAIL " +
+    (s.fail || 0) + " · REVIEW " + (s.review || 0) + " · SKIP " +
+    (s.skip || 0) + "</p>";
+  if (!body) return;
+  let html = "<tr><th>Check</th><th>Period</th><th>Status</th>" +
+    "<th>Δ</th><th>Relative</th><th>Detail</th></tr>";
+  (data.checks || []).forEach((check) => {
+    html += "<tr><td>" + esc(check.label) + "</td><td>" + esc(check.period) +
+      "</td><td>" + crosscheckBadge(check.status) + '</td><td class="num">' +
+      (check.delta === null || check.delta === undefined
+        ? "—" : fmtNum(check.delta)) + '</td><td class="num">' +
+      (check.relative === null || check.relative === undefined
+        ? "—" : (check.relative * 100).toFixed(2) + "%") +
+      '</td><td class="formula">' +
+      (check.imputed_involved
+        ? '<span class="badge" style="color:var(--imputed);' +
+          'border-color:var(--imputed)">imputed</span> ' : "") +
+      esc(check.detail) + "</td></tr>";
+  });
+  body.innerHTML = '<div class="table-wrap"><table class="data-table">' +
+    html + "</table></div>";
 }
 
 /* ------------------------------------------------------------------- flags */
@@ -846,6 +977,7 @@ async function restoreDatasetFromUrl() {
 
 /* ------------------------------------------------------------------- init */
 function bind() {
+  ensureCrosscheckSection();
   $("btn-ai-settings").addEventListener("click", openDrawer);
   $("drawer-close").addEventListener("click", closeDrawer);
   $("drawer-scrim").addEventListener("click", (event) => {
@@ -883,10 +1015,11 @@ function bind() {
   const readFile = (file) => {
     const reader = new FileReader();
     reader.onload = () => {
+      const decoded = decodeBuffer(reader.result);
       $("doc-drop-label").textContent = file.name + " ✓";
-      ingest({ content: String(reader.result), name: file.name });
+      ingest({ content: decoded.text, name: file.name, encoding: decoded.encoding });
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
   $("doc-file").addEventListener("change", (event) => {
     if (event.target.files[0]) readFile(event.target.files[0]);

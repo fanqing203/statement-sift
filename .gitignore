@@ -3,3 +3,8 @@ __pycache__/
 .venv/
 node_modules/
 *.log
+.DS_Store
+*.pyo
+.coverage
+htmlcov/
+.pytest_cache/
