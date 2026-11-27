@@ -1,0 +1,1601 @@
+{
+    "schema_version":  1,
+    "generated_at":  "2026-07-26T13:00:02.2861366Z",
+    "base_url":  "http://127.0.0.1:8162/",
+    "passed":  true,
+    "required_viewports":  [
+                               {
+                                   "label":  "desktop",
+                                   "width":  1440,
+                                   "height":  1000
+                               },
+                               {
+                                   "label":  "laptop",
+                                   "width":  1280,
+                                   "height":  800
+                               },
+                               {
+                                   "label":  "tablet",
+                                   "width":  768,
+                                   "height":  1024
+                               },
+                               {
+                                   "label":  "mobile",
+                                   "width":  390,
+                                   "height":  844
+                               }
+                           ],
+    "required_states":  [
+                            "empty",
+                            "loaded",
+                            "loading",
+                            "complete",
+                            "error",
+                            "modal"
+                        ],
+    "blocking_issues":  [
+
+                        ],
+    "runs":  [
+                 {
+                     "state":  "empty",
+                     "viewport":  {
+                                      "label":  "desktop",
+                                      "width":  1440,
+                                      "height":  1000
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=empty",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/desktop-empty.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1440,
+                                                       "height":  1000
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=empty",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2255,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  36,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  71,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loaded",
+                     "viewport":  {
+                                      "label":  "desktop",
+                                      "width":  1440,
+                                      "height":  1000
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loaded",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/desktop-loaded.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1440,
+                                                       "height":  1000
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loaded",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  6549,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  27,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  54,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loading",
+                     "viewport":  {
+                                      "label":  "desktop",
+                                      "width":  1440,
+                                      "height":  1000
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loading",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/desktop-loading.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1440,
+                                                       "height":  1000
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loading",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2218,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  27,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  59,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "complete",
+                     "viewport":  {
+                                      "label":  "desktop",
+                                      "width":  1440,
+                                      "height":  1000
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=complete",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/desktop-complete.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1440,
+                                                       "height":  1000
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=complete",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  7096,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  27,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  54,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "error",
+                     "viewport":  {
+                                      "label":  "desktop",
+                                      "width":  1440,
+                                      "height":  1000
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=error",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/desktop-error.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1440,
+                                                       "height":  1000
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=error",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2319,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  47,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  85,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "modal",
+                     "viewport":  {
+                                      "label":  "desktop",
+                                      "width":  1440,
+                                      "height":  1000
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=modal",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/desktop-modal.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1440,
+                                                       "height":  1000
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=modal",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2255,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  36,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  65,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "empty",
+                     "viewport":  {
+                                      "label":  "laptop",
+                                      "width":  1280,
+                                      "height":  800
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=empty",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/laptop-empty.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1280,
+                                                       "height":  800
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=empty",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2274,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  34,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  62,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loaded",
+                     "viewport":  {
+                                      "label":  "laptop",
+                                      "width":  1280,
+                                      "height":  800
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loaded",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/laptop-loaded.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1280,
+                                                       "height":  800
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loaded",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  6563,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  21,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  47,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loading",
+                     "viewport":  {
+                                      "label":  "laptop",
+                                      "width":  1280,
+                                      "height":  800
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loading",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/laptop-loading.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1280,
+                                                       "height":  800
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loading",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2218,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  19,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  56,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "complete",
+                     "viewport":  {
+                                      "label":  "laptop",
+                                      "width":  1280,
+                                      "height":  800
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=complete",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/laptop-complete.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1280,
+                                                       "height":  800
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=complete",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  7110,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  21,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  52,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "error",
+                     "viewport":  {
+                                      "label":  "laptop",
+                                      "width":  1280,
+                                      "height":  800
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=error",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/laptop-error.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1280,
+                                                       "height":  800
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=error",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2338,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  25,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  56,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "modal",
+                     "viewport":  {
+                                      "label":  "laptop",
+                                      "width":  1280,
+                                      "height":  800
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=modal",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/laptop-modal.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  1280,
+                                                       "height":  800
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=modal",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2274,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  34,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  68,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  2,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "empty",
+                     "viewport":  {
+                                      "label":  "tablet",
+                                      "width":  768,
+                                      "height":  1024
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=empty",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/tablet-empty.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  768,
+                                                       "height":  1024
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=empty",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2582,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  34,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  61,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loaded",
+                     "viewport":  {
+                                      "label":  "tablet",
+                                      "width":  768,
+                                      "height":  1024
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loaded",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/tablet-loaded.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  768,
+                                                       "height":  1024
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loaded",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  7566,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  34,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  67,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loading",
+                     "viewport":  {
+                                      "label":  "tablet",
+                                      "width":  768,
+                                      "height":  1024
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loading",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/tablet-loading.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  768,
+                                                       "height":  1024
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loading",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2342,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  26,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  58,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "complete",
+                     "viewport":  {
+                                      "label":  "tablet",
+                                      "width":  768,
+                                      "height":  1024
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=complete",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/tablet-complete.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  768,
+                                                       "height":  1024
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=complete",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  8112,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  26,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  58,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "error",
+                     "viewport":  {
+                                      "label":  "tablet",
+                                      "width":  768,
+                                      "height":  1024
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=error",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/tablet-error.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  768,
+                                                       "height":  1024
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=error",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2668,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  33,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  66,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "modal",
+                     "viewport":  {
+                                      "label":  "tablet",
+                                      "width":  768,
+                                      "height":  1024
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=modal",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/tablet-modal.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  768,
+                                                       "height":  1024
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=modal",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2582,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  34,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  61,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "empty",
+                     "viewport":  {
+                                      "label":  "mobile",
+                                      "width":  390,
+                                      "height":  844
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=empty",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/mobile-empty.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  390,
+                                                       "height":  844
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=empty",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  3146,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  40,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  72,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loaded",
+                     "viewport":  {
+                                      "label":  "mobile",
+                                      "width":  390,
+                                      "height":  844
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loaded",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/mobile-loaded.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  390,
+                                                       "height":  844
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loaded",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  9449,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  26,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  59,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  330,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "loading",
+                     "viewport":  {
+                                      "label":  "mobile",
+                                      "width":  390,
+                                      "height":  844
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=loading",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/mobile-loading.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  390,
+                                                       "height":  844
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=loading",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  2742,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  24,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  54,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  21,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "complete",
+                     "viewport":  {
+                                      "label":  "mobile",
+                                      "width":  390,
+                                      "height":  844
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=complete",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/mobile-complete.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  390,
+                                                       "height":  844
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=complete",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  9996,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  26,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  60,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  329,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "error",
+                     "viewport":  {
+                                      "label":  "mobile",
+                                      "width":  390,
+                                      "height":  844
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=error",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/mobile-error.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  390,
+                                                       "height":  844
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=error",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  3253,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  31,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  55,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  26,
+                                                                "fixedStickyCount":  0,
+                                                                "dialogCount":  0,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 },
+                 {
+                     "state":  "modal",
+                     "viewport":  {
+                                      "label":  "mobile",
+                                      "width":  390,
+                                      "height":  844
+                                  },
+                     "url":  "http://127.0.0.1:8162/?qa=modal",
+                     "passed":  true,
+                     "blocking_issues":  [
+
+                                         ],
+                     "screenshot":  "qa/screenshots/mobile-modal.png",
+                     "geometry":  {
+                                      "passed":  true,
+                                      "viewport":  {
+                                                       "width":  390,
+                                                       "height":  844
+                                                   },
+                                      "url":  "http://127.0.0.1:8162/?qa=modal",
+                                      "title":  "Statement Sift — financial statements, cleaned and cross-examined",
+                                      "documentHeight":  3146,
+                                      "scrollSamples":  [
+                                                            {
+                                                                "position":  "top",
+                                                                "scrollY":  0,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "middle",
+                                                                "scrollY":  40,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            },
+                                                            {
+                                                                "position":  "bottom",
+                                                                "scrollY":  72,
+                                                                "horizontalOverflow":  0,
+                                                                "targetCount":  17,
+                                                                "fixedStickyCount":  1,
+                                                                "dialogCount":  1,
+                                                                "issues":  [
+
+                                                                           ]
+                                                            }
+                                                        ],
+                                      "blocking_issues":  [
+
+                                                          ],
+                                      "console_errors":  [
+
+                                                         ]
+                                  }
+                 }
+             ]
+}

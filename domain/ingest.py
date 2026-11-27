@@ -1,0 +1,303 @@
+"""Ingest: turn a pasted/uploaded CSV, TSV or JSON export into an oriented
+grid with headers mapped to canonical statement fields.
+
+The synonyms table is data-driven (zh/en broker variants -> canonical field)
+and user-extensible: a field_map passed with the request overrides any auto
+mapping. Orientation (periods-as-rows vs periods-as-columns) is detected by
+scoring where the statement-item names live, and the losing hypothesis is
+recorded so the decision is auditable.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import unicodedata
+from typing import Any, Dict, List, Optional, Tuple
+
+from .model import FIELDS, parse_period
+
+# ------------------------------------------------------- synonyms (data-driven)
+SYNONYMS: Dict[str, List[str]] = {
+    "revenue": ["营业收入", "营业总收入", "主营业务收入", "revenue", "total revenue",
+                "sales", "net sales", "operating revenue", "turnover"],
+    "cogs": ["营业成本", "营业总成本", "主营业务成本", "cogs", "cost of goods sold",
+             "cost of revenue", "cost of sales"],
+    "gross_profit": ["毛利润", "毛利", "gross profit", "gross margin amount"],
+    "selling_expense": ["销售费用", "selling expense", "selling expenses"],
+    "admin_expense": ["管理费用", "admin expense", "administrative expense",
+                      "general and administrative", "g&a"],
+    "sga_expense": ["销售及管理费用", "销售和管理费用", "sga", "sg&a", "sga expense",
+                    "selling general and administrative"],
+    "finance_expense": ["财务费用", "finance expense", "financial expense"],
+    "interest_expense": ["利息费用", "利息支出", "interest expense", "interest paid"],
+    "operating_profit": ["营业利润", "operating profit", "operating income", "ebit"],
+    "pretax_income": ["利润总额", "税前利润", "pretax income", "income before tax",
+                      "profit before tax", "ebt"],
+    "tax_expense": ["所得税费用", "所得税", "income tax", "tax expense",
+                    "income tax expense"],
+    "net_income": ["净利润", "归母净利润", "归属于母公司股东的净利润",
+                   "归属于母公司所有者的净利润", "net income", "net profit",
+                   "profit for the year", "net earnings"],
+    "depreciation": ["折旧与摊销", "折旧和摊销", "折旧摊销", "折旧",
+                     "depreciation", "depreciation and amortization", "d&a",
+                     "depreciation & amortization"],
+    "cash": ["货币资金", "现金及现金等价物", "cash", "cash and equivalents",
+             "cash and cash equivalents"],
+    "receivables": ["应收账款", "应收票据及应收账款", "receivables",
+                    "accounts receivable", "trade receivables"],
+    "inventory": ["存货", "inventory", "inventories"],
+    "current_assets": ["流动资产合计", "流动资产", "current assets",
+                       "total current assets"],
+    "ppe": ["固定资产", "固定资产净额", "ppe", "pp&e", "property plant and equipment",
+            "net ppe", "fixed assets"],
+    "total_assets": ["资产总计", "总资产", "资产合计", "total assets"],
+    "short_term_debt": ["短期借款", "short-term debt", "short term debt",
+                        "short-term borrowings"],
+    "current_liabilities": ["流动负债合计", "流动负债", "current liabilities",
+                            "total current liabilities"],
+    "long_term_debt": ["长期借款", "long-term debt", "long term debt",
+                       "long-term borrowings"],
+    "total_liabilities": ["负债合计", "总负债", "total liabilities"],
+    "equity": ["股东权益合计", "所有者权益合计", "所有者权益", "归属于母公司股东权益",
+               "equity", "shareholders equity", "total equity",
+               "stockholders equity"],
+    "ocf": ["经营活动产生的现金流量净额", "经营活动现金流净额", "经营现金流",
+            "ocf", "operating cash flow", "cash from operations",
+            "net cash from operating activities"],
+    "capex": ["购建固定资产无形资产和其他长期资产支付的现金", "资本开支", "资本支出",
+              "capex", "capital expenditure", "capital expenditures",
+              "purchase of ppe"],
+}
+
+PERIOD_HEADERS = ["报告期", "报表日期", "报告日期", "日期", "期间", "年度", "period",
+                  "date", "fiscal period", "fiscal year", "report date", "year"]
+
+# Broker presets add nothing exotic today but keep the hook data-driven.
+PRESET_EXTRA: Dict[str, Dict[str, List[str]]] = {
+    "ths": {"net_income": ["扣非净利润前净利润"]},          # 同花顺
+    "eastmoney": {"ocf": ["经营性现金流量净额"]},           # 东方财富
+    "auto": {},
+}
+
+_UNIT_SUFFIX_RE = re.compile(r"[（(]([^）)]*(?:元|美元|人民币)[^）)]*)[）)]\s*$")
+
+
+def normalize_header(raw: str) -> str:
+    """NFKC-fold, lowercase, strip unit parentheticals and separators."""
+    text = unicodedata.normalize("NFKC", str(raw or "")).strip().lower()
+    text = _UNIT_SUFFIX_RE.sub("", text)
+    text = re.sub(r"[\s:：_\-/·、]+", " ", text).strip()
+    return text
+
+
+def _lookup_tables(preset: str) -> Tuple[Dict[str, str], List[str]]:
+    lookup: Dict[str, str] = {}
+    for canonical, variants in SYNONYMS.items():
+        for variant in variants:
+            lookup[normalize_header(variant)] = canonical
+    for canonical, variants in PRESET_EXTRA.get(preset, {}).items():
+        for variant in variants:
+            lookup[normalize_header(variant)] = canonical
+    period_keys = [normalize_header(h) for h in PERIOD_HEADERS]
+    return lookup, period_keys
+
+
+def match_field(header: str, preset: str = "auto") -> Optional[str]:
+    lookup, period_keys = _lookup_tables(preset)
+    norm = normalize_header(header)
+    if not norm:
+        return None
+    if norm in period_keys:
+        return "__period__"
+    if norm in lookup:
+        return lookup[norm]
+    compact = norm.replace(" ", "")
+    for key, canonical in lookup.items():
+        if key.replace(" ", "") == compact:
+            return canonical
+    return None
+
+
+# --------------------------------------------------------------- raw parsing
+class IngestError(ValueError):
+    def __init__(self, code: str, message: str, hint: str = ""):
+        super().__init__(message)
+        self.code = code
+        self.hint = hint
+
+
+def _sniff_delimiter(first_line: str) -> str:
+    counts = {"\t": first_line.count("\t"), ";": first_line.count(";"),
+              ",": first_line.count(",")}
+    return max(counts, key=lambda k: (counts[k], k == ","))
+
+
+def _grid_from_json(data: Any) -> List[List[str]]:
+    if isinstance(data, dict) and "columns" in data and "rows" in data:
+        grid = [[str(c) for c in data["columns"]]]
+        for row in data["rows"]:
+            grid.append([("" if c is None else str(c)) for c in row])
+        return grid
+    if isinstance(data, list) and data and all(isinstance(r, dict) for r in data):
+        headers: List[str] = []
+        for row in data:
+            for key in row:
+                if key not in headers:
+                    headers.append(key)
+        grid = [headers]
+        for row in data:
+            grid.append([("" if row.get(h) is None else str(row.get(h)))
+                         for h in headers])
+        return grid
+    raise IngestError("bad_json_shape", "JSON must be a list of objects or "
+                      "{columns, rows}.", "Export the table again or paste CSV.")
+
+
+def parse_grid(content: str) -> Tuple[List[List[str]], str]:
+    """Raw text -> rectangular grid of strings + the delimiter used."""
+    text = (content or "").lstrip("﻿").strip()
+    if not text:
+        raise IngestError("empty_input", "The file or paste is empty.",
+                          "Export the statement table again and retry.")
+    if text[0] in "[{":
+        try:
+            return _grid_from_json(json.loads(text)), "json"
+        except json.JSONDecodeError:
+            raise IngestError("bad_json", "Input looks like JSON but does not "
+                              "parse.", "Check for truncation, or paste CSV.")
+    first_line = text.splitlines()[0]
+    delimiter = _sniff_delimiter(first_line)
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    grid = [[cell.strip() for cell in row] for row in reader if any(
+        cell.strip() for cell in row)]
+    if not grid:
+        raise IngestError("empty_input", "No non-empty rows found.",
+                          "The export contains no data rows.")
+    width = max(len(row) for row in grid)
+    grid = [row + [""] * (width - len(row)) for row in grid]
+    return grid, {"\t": "tab", ";": ";", ",": ","}[delimiter]
+
+
+# --------------------------------------------------- unit hint + orientation
+_UNIT_HINT_RE = re.compile(r"单位\s*[:：]?\s*(百万元|万元|亿元|千元|元)")
+UNIT_MULTIPLIERS = {"元": 1.0, "千元": 1e3, "万元": 1e4, "百万元": 1e6, "亿元": 1e8}
+
+
+def extract_unit_hint(grid: List[List[str]]) -> Tuple[List[List[str]], str, float]:
+    """Find a 单位:万元-style hint anywhere; drop rows that carry ONLY the hint."""
+    hint, multiplier = "", 1.0
+    kept: List[List[str]] = []
+    for row in grid:
+        non_empty = [c for c in row if c]
+        joined = " ".join(non_empty)
+        match = _UNIT_HINT_RE.search(joined)
+        if match and not hint:
+            hint = match.group(0)
+            multiplier = UNIT_MULTIPLIERS[match.group(1)]
+        if match and len(non_empty) <= 2 and all(
+                _UNIT_HINT_RE.search(c) or not re.search(r"\d", c) for c in non_empty):
+            continue  # a pure banner row like "单位:万元" — drop it
+        kept.append(row)
+    return kept, hint, multiplier
+
+
+def _score_axis(labels: List[str], preset: str) -> Tuple[int, int]:
+    """(field-synonym matches, period-like matches) for a run of labels."""
+    fields_hit = sum(1 for label in labels
+                     if match_field(label, preset) not in (None, "__period__"))
+    periods_hit = sum(1 for label in labels if parse_period(label) is not None)
+    return fields_hit, periods_hit
+
+
+def detect_orientation(grid: List[List[str]], preset: str = "auto"
+                       ) -> Tuple[List[List[str]], bool, str]:
+    """Return (grid oriented periods-as-rows, transposed?, score note)."""
+    header_row = grid[0]
+    first_col = [row[0] for row in grid]
+    row_fields, row_periods = _score_axis(header_row, preset)
+    col_fields, col_periods = _score_axis(first_col, preset)
+    note = (f"header-row fields={row_fields} periods={row_periods}; "
+            f"first-column fields={col_fields} periods={col_periods}")
+    transpose = (col_fields > row_fields) or (
+        col_fields == row_fields and row_periods > col_periods and col_fields > 0)
+    if transpose:
+        grid = [list(col) for col in zip(*grid)]
+    return grid, transpose, note
+
+
+def map_headers(headers: List[str], preset: str,
+                user_map: Optional[Dict[str, str]] = None
+                ) -> Tuple[Dict[int, str], Optional[int], List[str]]:
+    """Column index -> canonical field; find the period column; unmapped list.
+    user_map (raw header -> canonical, or "" to force-unmap) overrides auto."""
+    user_map = user_map or {}
+    norm_user = {normalize_header(k): v for k, v in user_map.items()}
+
+    def resolve(header: str) -> Tuple[Optional[str], bool]:
+        norm = normalize_header(header)
+        if norm in norm_user:
+            return norm_user[norm] or "", True
+        return match_field(header, preset), False
+
+    period_col: Optional[int] = None
+    for idx, header in enumerate(headers):     # explicit period header first
+        canonical, overridden = resolve(header)
+        if canonical == "__period__" and not overridden:
+            period_col = idx
+            break
+    mapping: Dict[int, str] = {}
+    unmapped: List[str] = []
+    used: Dict[str, int] = {}
+    for idx, header in enumerate(headers):
+        if idx == period_col:
+            continue
+        canonical, overridden = resolve(header)
+        if canonical == "__period__":
+            canonical = None                   # a second period column: ignore
+        if canonical and canonical in FIELDS:
+            if canonical in used:
+                unmapped.append(header)        # second claim loses; keep first
+                continue
+            used[canonical] = idx
+            mapping[idx] = canonical
+        elif header.strip():
+            unmapped.append(header)
+    return mapping, period_col, unmapped
+
+
+def orient_and_map(content: str, preset: str = "auto",
+                   user_map: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Full ingest front half. Returns a dict the cleaner consumes:
+    {headers, rows, mapping, period_col, unmapped, transposed, orientation_note,
+     unit_hint, unit_multiplier, delimiter}"""
+    grid, delimiter = parse_grid(content)
+    grid, hint, multiplier = extract_unit_hint(grid)
+    if not grid:
+        raise IngestError("empty_input", "Only a unit banner was found — no "
+                          "data rows.", "The export contains no statement rows.")
+    grid, transposed, note = detect_orientation(grid, preset)
+    headers = grid[0]
+    rows = grid[1:]
+    if not rows:
+        raise IngestError("no_data_rows", "A header row was found but no data "
+                          "rows.", "Each period must be one row (or one column "
+                          "in the transposed layout).")
+    mapping, period_col, unmapped = map_headers(headers, preset, user_map)
+    if period_col is None:
+        # look for any unmapped column whose cells parse as periods
+        for idx in range(len(headers)):
+            if idx in mapping:
+                continue
+            hits = sum(1 for row in rows if parse_period(row[idx]))
+            if hits >= max(1, len(rows) // 2):
+                period_col = idx
+                if headers[idx].strip() and headers[idx] in unmapped:
+                    unmapped.remove(headers[idx])
+                break
+    return {"headers": headers, "rows": rows, "mapping": mapping,
+            "period_col": period_col, "unmapped": unmapped,
+            "transposed": transposed, "orientation_note": note,
+            "unit_hint": hint, "unit_multiplier": multiplier,
+            "delimiter": delimiter, "preset": preset}

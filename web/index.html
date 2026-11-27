@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statement Sift — financial statements, cleaned and cross-examined</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-row">
+    <div class="wordmark">
+      <span class="wordmark-main">Statement&nbsp;Sift</span>
+      <span class="wordmark-sub">clean · compute · cross-examine — every cell accounted for</span>
+    </div>
+    <div class="masthead-actions">
+      <span id="dataset-chip" class="dataset-chip is-empty">no statement</span>
+      <button id="btn-ai-settings" class="btn btn-outline" type="button">AI settings</button>
+    </div>
+  </div>
+  <div class="jobbar" id="jobbar" hidden>
+    <div class="jobbar-fill" id="jobbar-fill"></div>
+    <span class="jobbar-label" id="jobbar-label"></span>
+    <button class="jobbar-cancel" id="jobbar-cancel" type="button">cancel</button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="rail" aria-label="workflow">
+    <a class="rail-item is-active" href="#sec-data"><span class="rail-num">01</span>Data</a>
+    <a class="rail-item" href="#sec-ratios"><span class="rail-num">02</span>Ratios</a>
+    <a class="rail-item" href="#sec-dupont"><span class="rail-num">03</span>DuPont</a>
+    <a class="rail-item" href="#sec-trends"><span class="rail-num">04</span>Trends</a>
+    <a class="rail-item" href="#sec-flags"><span class="rail-num">05</span>Red flags</a>
+    <a class="rail-item" href="#sec-record"><span class="rail-num">06</span>Record</a>
+  </nav>
+
+  <main class="main">
+    <div id="banner" class="banner" hidden></div>
+
+    <!-- 01 DATA -->
+    <section class="section" id="sec-data">
+      <div class="section-head"><span class="section-num">01</span><h2>Bring the statement in</h2></div>
+      <p class="section-lede">Upload or paste a statement table exported from broker software
+        (同花顺/东方财富 style Chinese headers work natively) or an English layout. The cleaner
+        normalizes 万/亿 units, percent strings, parenthesised negatives and orientation — and
+        logs <em>every</em> change it makes. Nothing leaves this machine.</p>
+      <div class="data-grid">
+        <div class="card">
+          <h3 class="card-title">Bundled samples <span class="muted small">(演示用合成数据 — synthetic, no real company)</span></h3>
+          <div id="fixture-list" class="fixture-list"><div class="empty-note">Loading samples…</div></div>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Your table</h3>
+          <textarea id="doc-input" rows="7" placeholder="单位：万元&#10;科目,2022,2023,2024&#10;营业收入,100000,110000,121000&#10;…（或直接从 Excel 粘贴 TSV）" spellcheck="false"></textarea>
+          <div class="field-row">
+            <label class="field"><span class="field-label">Name</span>
+              <input type="text" id="doc-name" placeholder="e.g. 某公司年报" maxlength="80"></label>
+            <label class="dropzone dropzone-slim" id="doc-drop">
+              <input type="file" id="doc-file" accept=".csv,.tsv,.txt,.json" hidden>
+              <span id="doc-drop-label">…or drop a CSV/TSV/JSON</span>
+            </label>
+            <button class="btn btn-primary" id="btn-ingest" type="button">Clean &amp; analyze</button>
+          </div>
+        </div>
+      </div>
+      <div id="quality-report" hidden></div>
+      <div id="mapping-panel" class="card" hidden>
+        <h3 class="card-title">Column mapping review 列映射</h3>
+        <p class="muted small">The cleaner mapped your headers to canonical fields. Re-map any
+          column and re-run — unmapped columns are ignored, never guessed.</p>
+        <div id="mapping-grid" class="mapping-grid"></div>
+        <button class="btn" id="btn-remap" type="button">Apply mapping &amp; re-analyze</button>
+      </div>
+    </section>
+
+    <!-- 02 RATIOS -->
+    <section class="section" id="sec-ratios">
+      <div class="section-head"><span class="section-num">02</span><h2>Ratio ledger</h2></div>
+      <div id="ratios-empty" class="empty-state"><p>Profitability, liquidity, leverage,
+        efficiency and cash-quality ratios appear here — each with its formula and a provenance
+        stamp inherited from the worst input cell.</p></div>
+      <div id="ratios-panel" hidden></div>
+    </section>
+
+    <!-- 03 DUPONT -->
+    <section class="section" id="sec-dupont">
+      <div class="section-head"><span class="section-num">03</span><h2>DuPont attribution</h2></div>
+      <div id="dupont-empty" class="empty-state"><p>ROE = net margin × asset turnover × equity
+        multiplier — and which factor moved it, in percentage points.</p></div>
+      <div id="dupont-panel" hidden>
+        <div class="stat-row" id="dupont-stats"></div>
+        <figure class="figure card">
+          <svg id="dupont-chart" class="chart" viewBox="0 0 920 260" preserveAspectRatio="xMidYMid meet"></svg>
+          <figcaption class="figcaption" id="dupont-caption"></figcaption>
+        </figure>
+        <div class="table-wrap"><table class="data-table" id="dupont-table"></table></div>
+      </div>
+    </section>
+
+    <!-- 04 TRENDS -->
+    <section class="section" id="sec-trends">
+      <div class="section-head"><span class="section-num">04</span><h2>Trends &amp; common size</h2></div>
+      <div id="trends-empty" class="empty-state"><p>YoY growth, CAGR, and common-size statements
+        (income vs revenue, balance vs assets) appear with two or more periods.</p></div>
+      <div id="trends-panel" hidden>
+        <div class="table-wrap"><table class="data-table" id="trends-table"></table></div>
+        <h3 class="block-title">Common size 共同比</h3>
+        <div class="cs-grid">
+          <div class="card"><h3 class="card-title">Income vs revenue</h3><div id="cs-income"></div></div>
+          <div class="card"><h3 class="card-title">Balance vs assets</h3><div id="cs-balance"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 FLAGS -->
+    <section class="section" id="sec-flags">
+      <div class="section-head"><span class="section-num">05</span><h2>Red-flag screen</h2></div>
+      <p class="section-lede">Cited deterministic rules (AAII-style divergences, OCF persistence)
+        plus the full 8-component Beneish M-Score. Every flag carries severity, a confidence
+        downgraded when inputs were imputed, the evidence numbers, and a counterfactual — the
+        input change that would flip it. Screens, not accusations.</p>
+      <div id="flags-empty" class="empty-state"><p>No screen yet.</p></div>
+      <div id="flags-panel" hidden>
+        <div class="stat-row" id="flags-stats"></div>
+        <div id="flag-cards" class="flag-cards"></div>
+      </div>
+    </section>
+
+    <!-- 06 RECORD -->
+    <section class="section" id="sec-record">
+      <div class="section-head"><span class="section-num">06</span><h2>Decision record 决策简报</h2></div>
+      <p class="section-lede">Ratios with provenance stamps, DuPont attribution, trends, the flag
+        screen with counterfactuals, the optional AI interpretation — and the full cleaning log as
+        an appendix, so every number in the record can be traced to a cell.</p>
+      <div class="field-row">
+        <button class="btn btn-primary" id="btn-record" type="button" disabled>Compose record</button>
+        <button class="btn btn-outline" id="btn-dl-md" type="button" disabled>Download .md</button>
+        <button class="btn btn-outline" id="btn-dl-html" type="button" disabled>Download .html</button>
+      </div>
+      <div id="record-empty" class="empty-state"><p>No record composed yet.</p></div>
+      <iframe id="record-frame" class="record-frame" title="record preview" hidden></iframe>
+    </section>
+
+    <footer class="colophon">Statement Sift runs entirely on this machine · bundled samples are
+      synthetic (演示用合成数据) · screens are screens, not accusations · nothing here is
+      investment advice.</footer>
+  </main>
+</div>
+
+<!-- AI DRAWER -->
+<div class="drawer-scrim" id="drawer-scrim" hidden>
+<aside class="drawer" id="ai-drawer" role="dialog" aria-modal="true" aria-label="AI settings">
+  <div class="drawer-head">
+    <h2>AI settings</h2>
+    <button class="drawer-close" id="drawer-close" type="button" aria-label="close">×</button>
+  </div>
+  <div class="drawer-body">
+    <p class="drawer-note">Bring your own key. It is sent only to the provider you pick, per
+      request — never stored on the server, never logged. <strong>Mock mode</strong> works offline
+      with no key.</p>
+    <label class="field"><span class="field-label">Provider</span>
+      <select id="ai-provider">
+        <option value="mock">mock (offline, no key)</option>
+        <option value="openai">OpenAI</option>
+        <option value="anthropic">Anthropic Claude</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="kimi">Moonshot Kimi</option>
+        <option value="glm">Zhipu GLM</option>
+        <option value="custom">Custom (relay / 中转 / self-hosted)</option>
+      </select></label>
+    <label class="field" id="ai-baseurl-field" hidden><span class="field-label">Base URL (OpenAI-compatible)</span>
+      <input type="url" id="ai-baseurl" placeholder="https://relay.example.com/v1"></label>
+    <label class="field"><span class="field-label">Model <span class="field-hint" id="ai-model-hint"></span></span>
+      <input type="text" id="ai-model" placeholder="provider default"></label>
+    <label class="field"><span class="field-label">API key</span>
+      <span class="key-wrap">
+        <input type="password" id="ai-key" placeholder="sk-…" autocomplete="off" spellcheck="false">
+        <button class="key-toggle" id="ai-key-toggle" type="button" aria-label="show key">👁</button>
+        <button class="key-clear" id="ai-key-clear" type="button" aria-label="clear key">×</button>
+      </span></label>
+    <label class="field field-check"><input type="checkbox" id="ai-remember">
+      <span>Remember key on this device (localStorage). Off = this tab only.</span></label>
+    <div class="field-row">
+      <button class="btn" id="btn-test-key" type="button">Test connection</button>
+      <span id="key-status" class="key-status"></span>
+    </div>
+    <hr class="rule">
+    <h3 class="drawer-subtitle">Interpretation summary</h3>
+    <p class="drawer-note">A 250–400 word plain-language reading of the computed ratios and flags —
+      the model is forbidden from inventing numbers and must carry the data-quality caveats.</p>
+    <button class="btn btn-primary" id="btn-interpret" type="button" disabled>Write interpretation</button>
+    <div id="interpret-preview" class="narrative-preview" hidden></div>
+    <hr class="rule">
+    <h3 class="drawer-subtitle">Flag walkthrough</h3>
+    <p class="drawer-note">One short explanation per evaluable flag — what the rule measures,
+      what these numbers say, the counterfactual, and one verification step. Runs as a background
+      job; survives page refresh, can be cancelled.</p>
+    <button class="btn btn-primary" id="btn-flag-job" type="button" disabled>Explain the flags</button>
+    <div id="flags-preview" class="narrative-preview" hidden></div>
+    <hr class="rule">
+    <div class="usage-box">
+      <span class="field-label">Session usage</span>
+      <span id="usage-line">0 calls · 0 prompt + 0 completion tokens</span>
+    </div>
+  </div>
+</aside>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

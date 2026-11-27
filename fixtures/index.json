@@ -1,0 +1,30 @@
+[
+  {
+    "id": "manufacturer",
+    "name": "制造业三年 (clean bilingual, 万元)",
+    "description": "A hand-verifiable 3-FY statement with Chinese headers and a 万元 unit banner — every ratio checks by hand. 演示用合成数据.",
+    "file": "manufacturer-3yr.csv",
+    "synthetic": true
+  },
+  {
+    "id": "growth-trap",
+    "name": "增长陷阱 Growth trap (4 FY)",
+    "description": "Revenue +25%/yr while receivables explode and OCF fades — trips receivables-vs-revenue, OCF<NI persistence, and the Beneish screen. 演示用合成数据.",
+    "file": "growth-trap.csv",
+    "synthetic": true
+  },
+  {
+    "id": "blue-chip",
+    "name": "Blue chip (English headers, negative case)",
+    "description": "A steady English-header statement where no red flag fires — the honest no-action case. Synthetic demo data.",
+    "file": "blue-chip.csv",
+    "synthetic": true
+  },
+  {
+    "id": "transposed",
+    "name": "Row-per-period export (报告期 down the side)",
+    "description": "Periods down the side with fields across — the layout that needs no transpose; the bundled 中文 samples exercise the auto-transpose path. 演示用合成数据.",
+    "file": "edge-transposed.csv",
+    "synthetic": true
+  }
+]
