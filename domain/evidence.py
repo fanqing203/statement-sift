@@ -25,8 +25,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .crosscheck import CHECK_FAIL, CHECK_PASS, CHECK_REVIEW, run_crosschecks
 from .fabrication import run_fabrication
+from .industry import run_industry
 from .level import assess_level
 from .plausibility import run_plausibility
+from .probability import compute_probability
 
 STRENGTH_ORDER = {"hard": 0, "strong": 1, "weak": 2}
 STRENGTH_LABELS = {"hard": "硬证据", "strong": "强线索", "weak": "弱线索"}
@@ -888,8 +890,13 @@ def _merge_by_id(reasons: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def build_evidence(table: Any, clean_report: Any,
-                   config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """汇总三层结果，输出排好序的证据链。详见模块文档与规格。"""
+                   config: Optional[Dict[str, Any]] = None,
+                   industry: Optional[str] = None) -> Dict[str, Any]:
+    """汇总三层结果，输出排好序的证据链。详见模块文档与规格。
+
+    industry 仅在调用方显式给出行业时启用行业先验层；不传则完全不改变
+    既有结果（避免用自己的行业假设误伤其他行业）。
+    """
     cfg = config or {}
     cross = run_crosschecks(table, clean_report, cfg)
     plaus = run_plausibility(table, cfg)
@@ -897,10 +904,15 @@ def build_evidence(table: Any, clean_report: Any,
     level = assess_level(table, cfg)
     fallback_period = _latest_period(table)
 
+    # 行业先验层：只在显式指定行业时运行；命中按 strong 参与排序与定论，
+    # 概率引擎按 source=industry 用独立权重（14）计分。
+    prior = run_industry(table, industry, cfg)
+
     reasons: List[Dict[str, Any]] = []
     reasons.extend(_hard_reasons(cross))
     reasons.extend(_flag_reasons(_load_flags(table, cfg)))
     reasons.extend(_strong_reasons(plaus))
+    reasons.extend(prior["hits"])
     reasons.extend(_weak_reasons(fab, fallback_period))
 
     # 同一项校验可能跨多期命中（如 2022、2023 都不平）。合并成一条理由，
@@ -923,9 +935,10 @@ def build_evidence(table: Any, clean_report: Any,
     verdict = _verdict(level["level"], hard_fails, strong_fails,
                        reviews, evaluated)
 
-    return {
+    evidence = {
         "verdict": verdict,
         "verdict_text": VERDICT_TEXT[verdict],
+        "industry": {"id": prior["industry"], "label": prior["label"]},
         "data_level": {
             "level": level["level"],
             "label": level["label"],
@@ -936,7 +949,9 @@ def build_evidence(table: Any, clean_report: Any,
         },
         "reason_count": len(reasons),
         "reasons": reasons,
-        "passed": _collect_passed(cross, plaus, fab),
-        "reviewed": _collect_reviewed(cross, plaus, fab),
+        "passed": _collect_passed(cross, plaus, fab) + prior["passed"],
+        "reviewed": _collect_reviewed(cross, plaus, fab) + prior["reviewed"],
         "verify_checklist": _build_checklist(reasons),
     }
+    evidence["probability"] = compute_probability(evidence)
+    return evidence

@@ -123,13 +123,20 @@ def build_report(evidence: Dict[str, Any], table: Any, clean_report: Any,
 
     stamp = generated_at or datetime.now().strftime("%Y-%m-%d %H:%M")
 
+    prob = evidence.get("probability") or {}
+    prob_line = ("**疑似编造概率：%d%% — %s**" % (
+        int(prob.get("concern_probability") or 0), prob.get("level") or "—")) if prob else ""
+
     lines = [
         "# 报表合理性判断报告",
         "",
-        "**结论：%s**" % (evidence.get("verdict_text") or "证据不足"),
+        prob_line,
+        "**筛查结论：%s**" % (evidence.get("verdict_text") or "证据不足"),
         "- 数据层级：%s" % level_text,
-        "- 命中理由：%d 项（硬证据 %d · 强线索 %d · 弱线索 %d）"
-        % (len(reasons), counts["hard"], counts["strong"], counts["weak"]),
+        "- 命中理由：%d 项（硬证据 %d · 强线索 %d · 行业先验 %d · 弱线索 %d）"
+        % (len(reasons), counts["hard"], counts["strong"],
+           sum(1 for r in reasons if r.get("source") == "industry"),
+           counts["weak"]),
         "- 生成时间：%s" % stamp,
         "",
         "---",

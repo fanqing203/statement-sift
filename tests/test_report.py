@@ -71,7 +71,7 @@ class TestReportStructure(unittest.TestCase):
 
     def test_header_and_verdict(self):
         self.assertTrue(self.report.startswith("# 报表合理性判断报告"))
-        self.assertIn("**结论：%s**" % self.evidence["verdict_text"],
+        self.assertIn("**筛查结论：%s**" % self.evidence["verdict_text"],
                       self.report)
         self.assertIn("- 命中理由：%d 项" % self.evidence["reason_count"],
                       self.report)
@@ -137,7 +137,7 @@ class TestEmptyEvidence(unittest.TestCase):
         table = StatementTable()
         report = build_report(empty_evidence(), table, None,
                               generated_at=STAMP)
-        self.assertIn("**结论：证据不足**", report)
+        self.assertIn("**筛查结论：证据不足**", report)
         self.assertIn("本次没有命中任何需要核实的理由。", report)
         self.assertIn("本次没有可判定为通过的校验项。", report)
         self.assertIn("本次没有无法判定的校验项。", report)

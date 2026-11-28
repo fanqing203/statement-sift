@@ -17,7 +17,7 @@ import unicodedata
 from itertools import combinations
 from typing import Any, Dict, List, Optional, Tuple
 
-from .model import FIELDS, parse_period
+from .model import AUX_FIELDS, FIELDS, parse_period
 
 # ------------------------------------------------------- synonyms (data-driven)
 SYNONYMS: Dict[str, List[str]] = {
@@ -70,6 +70,11 @@ SYNONYMS: Dict[str, List[str]] = {
     "capex": ["购建固定资产无形资产和其他长期资产支付的现金", "资本开支", "资本支出",
               "capex", "capital expenditure", "capital expenditures",
               "purchase of ppe"],
+    # 行业先验辅助科目：不计入数据层级字段数，只在行业规则中读取。
+    "advance_receipts": ["预收款项", "预收账款", "合同负债", "advance receipts",
+                          "advances from customers", "contract liabilities"],
+    "long_term_deferred": ["长摊待摊费用", "长期待摊费用", "长期待摊费用净额",
+                            "long term deferred expenses", "long-term deferred expenses"],
 }
 
 # Broad aliases are matched only when no strict alias of the same canonical
@@ -401,7 +406,7 @@ def map_headers(headers: List[str], preset: str,
         canonical, _, priority = resolve(header)
         if canonical == "__period__":
             canonical = None                   # a second period column: ignore
-        if canonical and canonical in FIELDS:
+        if canonical and (canonical in FIELDS or canonical in AUX_FIELDS):
             claims.append((idx, header, canonical, priority))
         elif header.strip():
             claims.append((idx, header, "", 2))

@@ -42,6 +42,13 @@ FIELDS: "Dict[str, Dict[str, str]]" = {
     "capex":              {"en": "Capital expenditure",  "zh": "资本开支",   "statement": "cashflow"},
 }
 
+# 辅助科目：参与行业先验规则，但不计入 L0–L3 的「已映射科目数」，
+# 避免为行业判断额外塞字段就抬高数据层级。
+AUX_FIELDS: "Dict[str, Dict[str, str]]" = {
+    "advance_receipts": {"en": "Advance receipts", "zh": "预收款项", "statement": "balance"},
+    "long_term_deferred": {"en": "Long-term deferred expenses", "zh": "长摊待摊费用", "statement": "balance"},
+}
+
 # Cell provenance statuses, worst-first for downgrade logic.
 STATUS_ORDER = ["missing", "imputed", "measured"]
 
