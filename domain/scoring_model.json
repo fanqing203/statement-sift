@@ -1,0 +1,51 @@
+{
+  "version": "1.0.0",
+  "name": "报表合理性关注概率模型",
+  "description": "把证据力映射为0-95的筛查性关注概率。概率不是造假认定，只表示需要投入多少核查精力。所有权重集中在本文件，调权不改代码。",
+  "base_score": 8,
+  "hard_evidence": {
+    "points": [30, 20, 15],
+    "tail_points": 8,
+    "floor_when_present": 85,
+    "rationale": "勾稽层客观错误，第1项最重、逐项递减；一旦命中至少85分起点。"
+  },
+  "strong_clue": {
+    "points": 15,
+    "rationale": "合理性层统计异常，跨行业通用，证据力次于硬证据。"
+  },
+  "industry_prior": {
+    "points": 12,
+    "rationale": "行业常识固化，依赖明确的行业假设，证据力低于通用强线索但高于编造指纹；不随缺数据惩罚稀释，因为命中意味着已读到具体科目和数值。权重保持12，不因单个样本下调。"
+  },
+  "weak_clue": {
+    "points": 5,
+    "rationale": "编造指纹，单独不足以定性，只作叠加佐证。"
+  },
+  "multi_hit_bonus": {
+    "threshold": 6,
+    "points": 5,
+    "rationale": "命中6项以上说明异常成体系，额外加权。"
+  },
+  "missing_data_penalty": {
+    "review_ratio_threshold": 0.3,
+    "factor": 0.9,
+    "exempt_industry_points": true,
+    "rationale": "无法判定科目占比超30%时，通用证据打9折降置信度；行业先验是已核实事实，豁免折扣。"
+  },
+  "level_ceiling": {
+    "L0": 60,
+    "L1": 85,
+    "L2": 90,
+    "L3": 95,
+    "rationale": "数据越丰富越敢下高概率；L1数据上限85，故健身样本触及85即到顶。"
+  },
+  "absolute_cap": 95,
+  "absolute_floor": 8,
+  "attention_floor": 40,
+  "bands": [
+    {"max": 30, "label": "低度关注", "action": "正常核查即可"},
+    {"max": 60, "label": "需核实", "action": "调取证据但不宜先下结论"},
+    {"max": 80, "label": "高度可疑", "action": "逐项取证，暂停采信"},
+    {"max": 95, "label": "极可能不真实", "action": "未澄清前不采信，全面取证"}
+  ]
+}

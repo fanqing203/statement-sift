@@ -105,7 +105,7 @@ class TestPrepaidRules(unittest.TestCase):
 
 
 class TestIndustryProbability(unittest.TestCase):
-    def test_industry_weight_fourteen(self):
+    def test_industry_weight_twelve(self):
         evidence = {
             "verdict": "attention", "data_level": {"level": "L1"},
             "reasons": [{"strength": "strong", "source": "industry"}] * 3
@@ -114,10 +114,10 @@ class TestIndustryProbability(unittest.TestCase):
         }
         result = compute_probability(evidence)
         breakdown = result["score_breakdown"]
-        self.assertEqual(breakdown["industry_points"], 30)
+        self.assertEqual(breakdown["industry_points"], 36)
         self.assertEqual(breakdown["strong_points"], 30)
-        # 8 + 30 + 30 = 68：三条行业线索叠加两条通用强线索进入高度可疑
-        self.assertEqual(result["concern_probability"], 68)
+        # 8 + 36 + 30 = 74：行业权重保持12，三条行业线索叠加两条通用强线索
+        self.assertEqual(result["concern_probability"], 74)
         self.assertEqual(result["level"], "高度可疑")
 
     def test_no_industry_keeps_old_math(self):
@@ -135,8 +135,8 @@ class TestIndustryProbability(unittest.TestCase):
                                   industry="健身房")
         self.assertEqual(evidence["industry"]["id"], "prepaid")
         # 样本含弱线索且缺数据率高（×0.9），概率低于纯行业计分；
-        # 关键是三条行业线索全部进入证据链并按 14 分/条计分。
-        self.assertEqual(evidence["probability"]["score_breakdown"]["industry_points"], 50)
+        # 关键是行业线索全部进入证据链并按 12 分/条计分。
+        self.assertEqual(evidence["probability"]["score_breakdown"]["industry_points"], 60)
         self.assertGreaterEqual(evidence["probability"]["concern_probability"], 55)
         self.assertGreaterEqual(sum(1 for r in evidence["reasons"]
                                     if r.get("source") == "industry"), 3)

@@ -175,22 +175,27 @@ def render(md: str, evidence: Dict[str, Any], source_label: str = "") -> str:
 <div class="cover"><div class="chapter-tag">statement-sift · 财务报表核查线索</div>
 <h1>报表合理性判断报告</h1>
 <div class="sub">%s</div>
-<div class="meta"><span>数据来源：%s</span><span>生成时间：%s</span><span>筛查性判断 · 非审计结论</span></div></div>
+<div class="meta"><span>数据来源：%s</span><span>生成时间：%s</span><span>模型版本：%s</span><span>筛查性判断 · 非审计结论</span></div></div>
 <div class="verdict"><div class="big %s">疑似编造概率：%d%% — %s</div>
 <div class="kv"><span>筛查结论：%s</span><span>数据层级：%s</span><span>命中理由：%d 项（硬证据 %d · 强线索 %d · 行业先验 %d · 弱线索 %d）</span>
 <span>数据分层上限：%s</span></div>
-<div class="kv"><span>建议动作：%s</span><span>计分：基础 8 + 硬 %d + 强 %d + 行业先验 %d + 弱 %d</span></div></div>
+<div class="kv"><span>建议动作：%s</span><span>计分：基础 %d + 硬 %d + 强 %d + 行业先验 %d（%d 条×%d）+ 弱 %d + 多命中 %d</span></div></div>
 %s
 <div class="foot">本报告由 statement-sift 自动生成，仅作为核查线索，不构成审计结论。<br>所有疑点均须以原始凭证与现场核实结果为准。</div>
 </div></body></html>""" % (
         html.escape(verdict), CSS, html.escape(verdict), sub, stamp,
+        html.escape(str(prob.get("model_version") or "—")),
         prob_cls, prob_num, html.escape(prob_label),
         html.escape(verdict), level_text, len(reasons), counts["hard"],
         counts["strong"], n_prior, counts["weak"],
         html.escape(str(level.get("confidence_ceiling") or "—")),
         html.escape(str(prob.get("recommended_action") or "—")),
+        int((prob.get("score_breakdown") or {}).get("base") or 0),
         int((prob.get("score_breakdown") or {}).get("hard_points") or 0),
         int((prob.get("score_breakdown") or {}).get("strong_points") or 0),
         int((prob.get("score_breakdown") or {}).get("industry_points") or 0),
+        int((prob.get("score_breakdown") or {}).get("industry_count") or 0),
+        int(prob.get("industry_weight_each") or 12),
         int((prob.get("score_breakdown") or {}).get("weak_points") or 0),
+        int((prob.get("score_breakdown") or {}).get("multi_hit_bonus") or 0),
         "\n".join(body))
