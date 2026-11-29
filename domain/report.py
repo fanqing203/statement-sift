@@ -102,11 +102,13 @@ def _checklist_section(checklist: Sequence[Dict[str, Any]],
 
 def build_report(evidence: Dict[str, Any], table: Any, clean_report: Any,
                  config: Optional[Dict[str, Any]] = None,
-                 generated_at: Optional[str] = None) -> str:
+                 generated_at: Optional[str] = None,
+                 tax_section: Optional[List[str]] = None) -> str:
     """生成 Markdown 格式的简易判断报告。
 
     evidence 必须来自 evidence.build_evidence；table/clean_report/config 预留给
     调用方补充上下文，当前版本不额外读取（报告只搬运证据链）。
+    tax_section 为税收规则章节（由 domain/tax_rules.py 生成），可选。
     """
     reasons: List[Dict[str, Any]] = list(evidence.get("reasons") or [])
     counts = {"hard": 0, "strong": 0, "weak": 0}
@@ -157,5 +159,9 @@ def build_report(evidence: Dict[str, Any], table: Any, clean_report: Any,
     lines.append("")
     lines.extend(_checklist_section(evidence.get("verify_checklist") or [],
                                     reasons))
-    lines.extend(["", "---", "", DISCLAIMER, ""])
+    lines.append("")
+    if tax_section:
+        lines.extend(tax_section)
+        lines.append("")
+    lines.extend(["---", "", DISCLAIMER, ""])
     return "\n".join(lines)

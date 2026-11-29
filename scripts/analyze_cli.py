@@ -28,6 +28,7 @@ from domain.crosscheck import run_crosschecks              # noqa: E402
 from domain.evidence import build_evidence                 # noqa: E402
 from domain.report import build_report                     # noqa: E402
 from domain.html_report import render                      # noqa: E402
+from domain.tax_rules import check_tax_consistency, format_tax_section  # noqa: E402
 from domain.redact import redact_text, redact_obj, redact_label, NEUTRAL_LABEL  # noqa: E402
 
 
@@ -42,6 +43,8 @@ def main() -> None:
                     help="行业先验开关（如 健身 / 健身房 / prepaid）。不传则不启用行业规则")
     ap.add_argument("--source-label", default=None,
                     help="custom source label (auto-redacted; default: neutral '报表数据（来源已脱敏）')")
+    ap.add_argument("--no-tax", action="store_true",
+                    help="skip the tax-rules section (included by default)")
     args = ap.parse_args()
 
     src = Path(args.input)
@@ -56,7 +59,10 @@ def main() -> None:
     crosschecks = run_crosschecks(table, report, cfg)
     evidence = build_evidence(table, report, cfg, industry=args.industry)
     evidence.setdefault("crosschecks", crosschecks)
-    md = build_report(evidence, table, report, cfg)
+    # 税收规则只输出取证标尺，不参与概率计分（模型权重锁定）。
+    tax_result = check_tax_consistency(table, industry=args.industry)
+    tax_section = format_tax_section(tax_result) if not args.no_tax else None
+    md = build_report(evidence, table, report, cfg, tax_section=tax_section)
 
     # CONFIDENTIALITY: redact every output channel, no exceptions.
     md = redact_text(md)

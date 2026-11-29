@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.0.0",
+  "as_of": "2026-11-29",
+  "basis": [
+    "中华人民共和国增值税法（主席令第四十一号，2026-01-01施行）第9-14条",
+    "中华人民共和国增值税法实施条例（国务院令第826号）",
+    "财政部 税务总局公告2026年第10号（增值税优惠政策衔接）",
+    "国家税务总局公告2026年第2号（一般纳税人登记）",
+    "财政部 税务总局公告2023年第12号（小微与个体工商户优惠，延续至2027-12-31）",
+    "中华人民共和国企业所得税法"
+  ],
+  "vat": {
+    "small_taxpayer_threshold": 5000000,
+    "small_threshold_basis": "增值税法第9条：年应征增值税销售额未超过500万元",
+    "rates": {
+      "13": "销售货物、加工修理修配服务、有形动产租赁、进口货物",
+      "9": "交通运输、邮政、基础电信、建筑、不动产租赁、销售不动产、转让土地使用权；农产品、图书、饲料化肥农药农机农膜等低税率货物",
+      "6": "销售服务、无形资产（除9%项外）：现代服务、生活服务、金融服务等",
+      "0": "出口货物、跨境销售国务院规定范围内的服务与无形资产"
+    },
+    "statutory_levy_rate": 0.03,
+    "reduced_levy_rate": 0.01,
+    "reduced_levy_until": "2027-12-31",
+    "reduced_levy_exclusions": ["销售不动产", "出租不动产", "转让土地使用权"],
+    "threshold_monthly": 100000,
+    "threshold_quarterly": 300000,
+    "threshold_until": "2027-12-31",
+    "general_registration": "年销售额超500万须登记一般纳税人；登记后不得转回小规模；2026年起停止辅导期管理",
+    "mixed_business_rule": "兼营不同税率须分别核算，未分别核算从高适用税率"
+  },
+  "cit": {
+    "standard_rate": 0.25,
+    "small_low_profit": {
+      "effective_rate": 0.05,
+      "calculation": "减按25%计入应纳税所得额 × 20%税率",
+      "conditions": {
+        "annual_taxable_income_max": 3000000,
+        "employees_max": 300,
+        "assets_max": 50000000,
+        "industry": "国家非限制和禁止行业"
+      },
+      "measurement": "从业人数与资产总额按全年季度平均值计算",
+      "excluded_entities": ["非居民企业", "不具法人资格的分支机构", "个人独资企业", "合伙企业", "个体工商户"],
+      "until": "2027-12-31",
+      "basis": "财政部 税务总局公告2023年第12号"
+    },
+    "high_tech_rate": 0.15,
+    "western_development_rate": 0.15,
+    "western_development_until": "2030-12-31",
+    "western_development_condition": "鼓励类产业主营业务收入占收入总额60%以上",
+    "rd_super_deduction": {
+      "expensed": "按实际发生额100%加计扣除",
+      "capitalized": "按无形资产成本200%摊销",
+      "basis": "自2023-01-01起长期执行"
+    },
+    "bridge_identity": "净利润 = 利润总额 − 所得税费用"
+  },
+  "other_taxes": {
+    "six_taxes_two_fees_half": {
+      "items": ["资源税（不含水资源税）", "城市维护建设税", "房产税", "城镇土地使用税", "印花税（不含证券交易印花税）", "耕地占用税", "教育费附加", "地方教育附加"],
+      "eligible": ["增值税小规模纳税人", "小型微利企业", "个体工商户"],
+      "until": "2027-12-31",
+      "basis": "财政部 税务总局公告2023年第12号"
+    },
+    "individual_business_income_tax": {
+      "threshold": 2000000,
+      "policy": "年应纳税所得额不超过200万元的部分减半征收",
+      "until": "2027-12-31"
+    },
+    "surcharges": {
+      "urban_maintenance_tax": {"city": 0.07, "county_town": 0.05, "other": 0.01},
+      "education_surcharge": 0.03,
+      "local_education_surcharge": 0.02,
+      "note": "常见口径，用于量级反推，不作为申报依据"
+    }
+  },
+  "industry_vat": {
+    "建材生产": {"rate": 0.13, "category": "货物销售"},
+    "建筑材料销售": {"rate": 0.13, "category": "货物销售"},
+    "建筑安装": {"rate": 0.09, "category": "建筑服务"},
+    "工程施工": {"rate": 0.09, "category": "建筑服务"},
+    "运输物流": {"rate": 0.09, "category": "交通运输"},
+    "不动产租赁": {"rate": 0.09, "category": "不动产租赁"},
+    "健身": {"rate": 0.06, "category": "生活服务"},
+    "健身房": {"rate": 0.06, "category": "生活服务"},
+    "美容美发": {"rate": 0.06, "category": "生活服务"},
+    "教培": {"rate": 0.06, "category": "生活服务"},
+    "餐饮服务": {"rate": 0.06, "category": "生活服务"},
+    "现代服务": {"rate": 0.06, "category": "现代服务"},
+    "咨询": {"rate": 0.06, "category": "现代服务"},
+    "农产品": {"rate": 0.09, "category": "低税率货物"},
+    "图书": {"rate": 0.09, "category": "低税率货物"}
+  },
+  "audit_checks": [
+    {
+      "id": "tax_burden_vs_identity",
+      "title": "所得税税负与企业身份匹配性",
+      "logic": "利润总额远超300万、不具备小微资格、非高新非西部优惠、无大额亏损弥补却税负≈0 → 两套账红旗",
+      "evidence_level": "strong",
+      "verify": ["企业所得税年度纳税申报表", "小微资格三项指标计算表", "高新技术企业证书", "完税凭证"]
+    },
+    {
+      "id": "revenue_vs_taxpayer_scale",
+      "title": "收入规模与纳税人身份错配",
+      "logic": "年营业收入>500万仍按小规模1%征收率开票或长期免税 → 收入拆分或隐匿信号",
+      "evidence_level": "strong",
+      "verify": ["一般纳税人登记状态", "增值税申报表", "开票明细与税率分布"]
+    },
+    {
+      "id": "vat_sales_vs_book_revenue",
+      "title": "增值税申报销售额与账面收入比对",
+      "logic": "差异>10%追问账外收入或虚增收入",
+      "evidence_level": "strong",
+      "verify": ["增值税申报表", "账面营业收入明细", "发票开具汇总"]
+    },
+    {
+      "id": "surcharge_reverse",
+      "title": "税金及附加反推增值税量级",
+      "logic": "市区税金及附加≈增值税×12%（7%+3%+2%）；收入上亿而税金及附加为零需追问",
+      "evidence_level": "weak",
+      "verify": ["税金及附加明细账", "增值税申报表", "完税凭证"]
+    }
+  ],
+  "usage_boundary": "税收规则是报表合理性标尺，不是补税计算工具；经验区间只用于排序核查优先级，不单独作为认定依据。"
+}
