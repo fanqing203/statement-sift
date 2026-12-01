@@ -1,12 +1,12 @@
 <div align="center">
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md) 　**← 中文说明（含升级版更新，推荐）**
 
 # Statement Sift
 
 **Financial statements, cleaned and cross-examined — 万/亿 units normalized with a full audit trail, cited ratios and DuPont attribution, and a red-flag screen where every flag shows the number that would flip it.**
 
-![Python](https://img.shields.io/badge/Python-3.8+-1E5C4F) ![stdlib only](https://img.shields.io/badge/dependencies-stdlib_only-B98A2E) ![tests](https://img.shields.io/badge/tests-80_passing-1E5C4F) ![local first](https://img.shields.io/badge/runs-100%25_local-20241F) ![BYOK](https://img.shields.io/badge/AI-bring_your_own_key-B3362B) ![license](https://img.shields.io/badge/license-MIT-black)
+![Python](https://img.shields.io/badge/Python-3.8+-1E5C4F) ![stdlib only](https://img.shields.io/badge/dependencies-stdlib_only-B98A2E) ![tests](https://img.shields.io/badge/tests-267_passing-1E5C4F) ![local first](https://img.shields.io/badge/runs-100%25_local-20241F) ![BYOK](https://img.shields.io/badge/AI-bring_your_own_key-B3362B) ![license](https://img.shields.io/badge/license-MIT-black)
 
 [Quick start](#quick-start) · [Demo](#demo--screenshots) · [How it works](#how-it-works) · [Limitations](#limitations)
 
@@ -48,7 +48,10 @@ Everything compiles into an evidence-labeled **analysis decision record (决策�
 | M4 DuPont attribution | 3/5-step decomposition + exact pp driver attribution | *Why* did ROE move? |
 | M5 Trends & common size | YoY, interval-correct CAGR, vertical analysis | What direction, at what pace? |
 | M6 Red-flag screen | AAII rules + full Beneish, confidence-aware, counterfactual per flag | Where should skepticism go first? |
-| M7 Record + BYOK AI | Decision record with cleaning appendix; grounded interpretation + flag walkthrough | What do I circulate — and what does it mean? |
+| **M7 Industry priors** | Prepaid-membership card: zero deferred revenue is a major red flag; tax-burden matching; amortization cap | Is this normal for the industry, or a real problem? |
+| **M8 Attention score** | 0–95 screening score (NOT a fraud probability) + 4 bands + data-tier cap, never 100 | Worth investigating, and how deep? |
+| **M9 2026 tax check** | VAT/CIT rate derivation + identity–tax mismatch hints (guidance only, not scored) | Does its tax burden match its status? |
+| M10 Record + BYOK AI | Decision record with cleaning appendix; grounded interpretation + flag walkthrough | What do I circulate — and what does it mean? |
 
 ## Demo / Screenshots
 
@@ -131,9 +134,16 @@ domain/
   dupont.py          # 3/5-step DuPont + exact pp attribution
   trends.py          # YoY, interval-correct CAGR, common size
   redflags.py        # AAII rules + full Beneish + counterfactuals
+  industry.py        # Industry priors (prepaid-membership card)
+  scoring_model.py   # Attention-score model (weights in scoring_model.json)
+  scoring_model.json # Model config v1.0.0
+  tax_rules.py       # 2026 tax rules lookup + consistency checks
+  level.py           # L0–L3 data-richness tiers
   ai.py              # grounded interpretation + per-flag walkthrough
   brief.py           # decision record with cleaning appendix
 fixtures/            # 9 synthetic statements incl. edge cases (committed)
+data/
+  tax-rules-2026.json# 2026 enterprise tax rule library
 tests/               # 80 unit + API tests incl. hand-computed Beneish check
 web/                 # frontend (forensic-ledger design system)
 ```
