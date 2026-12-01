@@ -61,7 +61,7 @@ All screenshots come from the machine visual-integrity audit (4 viewports × 6 s
 ## Quick start
 
 ```powershell
-git clone https://github.com/ZhenyuanPAN822/statement-sift.git
+git clone https://github.com/fanqing203/statement-sift.git
 cd statement-sift
 python server.py
 # open http://127.0.0.1:8162 and click a bundled sample
